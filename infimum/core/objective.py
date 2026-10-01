@@ -1,7 +1,6 @@
 import numpy as np
 
 from infimum.derivatives.finite import grad_central, hess_from_f
-h = 1e-8
 
 
 class Objective:
@@ -20,7 +19,7 @@ class Objective:
 
         if self._grad is None:
             # TODO: implement a autograd engine
-            g = grad_central(self._f, x, h)
+            g = grad_central(self._f, x)
         else:
             g = np.asarray(self._grad(x), dtype=np.float64)
 
@@ -33,7 +32,7 @@ class Objective:
     def hess(self, x):
         self.nhev += 1
         if self._hess is None:
-            H = hess_from_f(self._f, x, h)
+            H = hess_from_f(self._f, x)
         else:
             H = np.asarray(self._hess(x), dtype=np.float64)
 
@@ -44,5 +43,7 @@ class Objective:
             raise ValueError(f"hess returned nan or infinity at x={x}")
         return H
 
-
-
+    def reset_counts(self):
+        self.nfev = 0
+        self.ngev = 0
+        self.nhev = 0
