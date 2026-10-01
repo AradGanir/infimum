@@ -2,7 +2,7 @@
 <project version="4">
   <component name="ProjectModuleManager">
     <modules>
-      <module fileurl="file://$PROJECT_DIR$/.idea/pyopt.iml" filepath="$PROJECT_DIR$/.idea/pyopt.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/infimum.iml" filepath="$PROJECT_DIR$/.idea/infimum.iml" />
     </modules>
   </component>
 </project>
