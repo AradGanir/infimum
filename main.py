@@ -1,5 +1,6 @@
 import numpy as np
 from solvers.LineSearch.Newton import Newton
+from infimum.functions.rosenbrock import rosenbrockFunction
 from functions.Rosenbrock import Rosenbrock
 from solvers.LineSearch.SteepestDescent import SteepestDescent
 
