@@ -1,5 +1,4 @@
 import numpy as np
-import scipy.linalg as la
 
 class Direction:
     needs_hessian = False
@@ -20,4 +19,4 @@ class Newton(Direction):
 
 
 def solve(A, B):
-    return la.solve(A, B)
+    return np.linalg.solve(A, B)
