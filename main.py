@@ -6,9 +6,6 @@ from infimum.linesearch.directions import Newton, SteepestDescent
 from infimum.linesearch.solver import LineSearchSolver
 from infimum.linesearch.stepsize import Armijo, Constant
 from infimum.functions.rosenbrock import rosenbrockFunction
-# from solvers.LineSearch.SteepestDescent import SteepestDescent
-
-
 
 x0 = np.array([-0.9, 2])
 stop = StoppingRule(gtol=1e-16, maxits=50000)
