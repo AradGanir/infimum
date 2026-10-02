@@ -2,20 +2,14 @@ import numpy as np
 import pytest
 
 from infimum.core.history import History
-from infimum.core.objective import Objective
 from infimum.core.stopping import StoppingRule
-from infimum.functions import rosenbrock as rb
+from infimum.functions.rosenbrock import rosenbrock
 from infimum.linesearch.directions import Newton, SteepestDescent
 from infimum.linesearch.solver import LineSearchSolver
 from infimum.linesearch.stepsize import Armijo, Constant
 
 X0 = np.array([-0.9, 2.0])
 XHAT = np.array([1.0, 1.0])
-
-
-def rosenbrock():
-    # fresh objective per test so evaluation counters start at zero
-    return Objective(rb.f, rb.g, rb.H)
 
 
 def test_newton_full_step_converges_in_5():

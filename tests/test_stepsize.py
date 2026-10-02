@@ -3,20 +3,23 @@ import pytest
 
 from infimum.core.objective import Objective
 from infimum.core.state import State
-from infimum.functions import rosenbrock as rb
+from infimum.functions.rosenbrock import rosenbrock
 from infimum.linesearch.stepsize import Armijo, Constant
 
 SIGMA = 1e-4
 
+# analytic reference; its bound methods serve as plain f / grad callables
+rb = rosenbrock()
+
 
 def make_state(x):
     x = np.array(x)
-    return State(k=0, x=x, f=rb.f(x), g=rb.g(x))
+    return State(k=0, x=x, f=rb.f(x), g=rb.grad(x))
 
 
 @pytest.mark.parametrize("x", [[-0.9, 2.0], [-1.2, 1.0], [0.0, 0.0], [3.0, -3.0]])
 def test_armijo_step_satisfies_sufficient_decrease(x):
-    obj = Objective(rb.f, rb.g)
+    obj = rosenbrock()
     state = make_state(x)
     d = -state.g
 
@@ -40,14 +43,14 @@ def test_armijo_does_not_reevaluate_f_at_x():
 
 
 def test_armijo_ascent_direction_raises():
-    obj = Objective(rb.f, rb.g)
+    obj = rosenbrock()
     state = make_state([-0.9, 2.0])
     with pytest.raises(ValueError):
         Armijo(SIGMA)(obj, state, state.g)
 
 
 def test_armijo_gives_up_after_max_backtracks():
-    obj = Objective(rb.f, rb.g)
+    obj = rosenbrock()
     state = make_state([-0.9, 2.0])
     with pytest.raises(RuntimeError):
         Armijo(SIGMA, max_backtracks=1)(obj, state, -state.g)
