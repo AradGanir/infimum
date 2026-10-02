@@ -1,6 +1,6 @@
 import numpy as np
 
-from infimum.derivatives.finite import grad_central, hess_from_f
+from infimum.derivatives.finite import grad_central, hess_from_f, hess_from_grad
 
 
 class Objective:
@@ -47,3 +47,27 @@ class Objective:
         self.nfev = 0
         self.ngev = 0
         self.nhev = 0
+
+    def check_derivatives(self, x, tol=1e-5):
+        x = np.asarray(x, dtype=np.float64)
+        grad_err = hess_err = None
+
+        if self._grad is not None:
+            g = np.asarray(self._grad(x), dtype=np.float64)
+            g_fd = grad_central(self._f, x)
+            grad_err = float(np.linalg.norm(g - g_fd) / max(1.0, np.linalg.norm(g)))
+            if not grad_err <= tol:
+                raise ValueError(f"gradient check failed at x={x}: relative error {grad_err:.2e} > {tol:.0e}")
+
+        if self._hess is not None and self._grad is not None:
+            H = np.asarray(self._hess(x), dtype=np.float64)
+            H_fd = hess_from_grad(self._grad, x)
+            hess_err = float(np.linalg.norm(H - H_fd) / max(1.0, np.linalg.norm(H)))
+            if not hess_err <= tol:
+                raise ValueError(f"Hessian check failed at x={x}: relative error {hess_err:.2e} > {tol:.0e}")
+
+        return grad_err, hess_err
+
+def check_derivatives_random(obj, n, L=2.0, n_points=5, seed=0, tol=1e-5):
+    rng = np.random.default_rng(seed)
+    return [obj.check_derivatives(rng.uniform(-L, L, size=n), tol) for _ in range(n_points)]

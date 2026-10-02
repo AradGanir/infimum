@@ -7,8 +7,12 @@ from infimum.linesearch.solver import LineSearchSolver
 from infimum.linesearch.stepsize import Armijo, Constant
 from infimum.functions.rosenbrock import rosenbrockFunction
 
+from infimum.core.objective import check_derivatives_random
+
+from infimum.functions.quadratic import spd_matrix, quadratic
+
 x0 = np.array([-0.9, 2])
-stop = StoppingRule(gtol=1e-16, maxits=50000)
+stop = StoppingRule(gtol=1e-8, maxits=50000)
 
 solver = LineSearchSolver(Newton(), Constant(1), stop)
 result = solver.solve(rosenbrockFunction, x0, history=History(xhat=[1,1], verbose=True, print_every=1))
@@ -17,4 +21,21 @@ print(result.status, result.nit, result.f, result.x)
 rosenbrockFunction.reset_counts()
 solver = LineSearchSolver(SteepestDescent(), Armijo(1e-4), stop)
 result = solver.solve(rosenbrockFunction, x0, history=History(xhat=[1,1], verbose=True, print_every=1000))
+print(result.status, result.nit, result.f, result.x)
+
+
+A = spd_matrix(2, cond=10, rotate=False)
+b = np.array([1.0, 1.0])
+
+obj = quadratic(A, b)
+xhat = np.linalg.solve(A, b)
+
+check_derivatives_random(obj, n=2)
+solver = LineSearchSolver(Newton(), Constant(1), stop)
+result = solver.solve(obj, x0, history=History(xhat=xhat, verbose=True, print_every=1))
+print(result.status, result.nit, result.f, result.x)
+
+
+solver = LineSearchSolver(SteepestDescent(), Armijo(1e-4), stop)
+result = solver.solve(obj, x0, history=History(xhat=xhat, verbose=True, print_every=1000))
 print(result.status, result.nit, result.f, result.x)
