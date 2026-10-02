@@ -4,7 +4,7 @@ from infimum.core.history import History
 from infimum.core.stopping import StoppingRule
 from infimum.linesearch.directions import Newton, SteepestDescent
 from infimum.linesearch.solver import LineSearchSolver
-from infimum.linesearch.stepsize import Armijo, Constant
+from infimum.linesearch.stepsize import Armijo, Constant, Exact
 from infimum.functions.rosenbrock import rosenbrock
 
 from infimum.core.objective import check_derivatives_random
@@ -40,6 +40,26 @@ result = solver.solve(obj, x0, history=History(xhat=xhat, verbose=True, print_ev
 print(result.status, result.nit, result.f, result.x)
 
 
+print("\n")
+print("Steepest Descent on Quadratic Function with Armijo")
+print("\n")
+
 solver = LineSearchSolver(SteepestDescent(), Armijo(1e-4), stop)
-result = solver.solve(obj, x0, history=History(xhat=xhat, verbose=True, print_every=1000))
+result = solver.solve(obj, x0, history=History(xhat=xhat, verbose=True, print_every=10))
+print(result.status, result.nit, result.f, result.x)
+
+print("\n")
+print("Steepest Descent Line Search with Exact Step Distance on a Quadratic Function")
+print("\n")
+
+solver = LineSearchSolver(SteepestDescent(), Exact(), stop)
+result = solver.solve(obj, x0, history=History(xhat=xhat, verbose=True, print_every=1))
+print(result.status, result.nit, result.f, result.x)
+
+print("\n")
+print("Newton Line Search with Exact Step Distance on a Quadratic Function")
+print("\n")
+
+solver = LineSearchSolver(Newton(), Exact(), stop)
+result = solver.solve(obj, x0, history=History(xhat=xhat, verbose=True, print_every=1))
 print(result.status, result.nit, result.f, result.x)

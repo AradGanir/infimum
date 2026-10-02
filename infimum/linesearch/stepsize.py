@@ -34,3 +34,8 @@ class Armijo(StepSize):
         raise RuntimeError("Armijo: no suitable step size found within max backtracks")
 
         return a
+class Exact(StepSize):
+    def __call__(self, obj, state, d) -> float:
+
+        H = state.H if state.H is not None else obj.hess(state.x)
+        return (state.g @ d) / (d @ H @ state.g)
