@@ -12,6 +12,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from infimum import ops
 from infimum.linalg import CGResult, CGStatus, cg
 
 EPS = np.finfo(np.float64).eps
@@ -673,3 +674,155 @@ def test_result_is_frozen():
     with pytest.raises(AttributeError):
         res.iterations = 3  # type: ignore[misc]
     assert res.converged
+
+
+# --- cost accounting (D2) -------------------------------------------------------------
+# Hand-computed counts for a dense n x n system, from the per-iteration table in the
+# module docstring. For k iterations that end in CONVERGED with no residual restart:
+#   setup:            norm(b), dot(r, z)                             2n,          1 sqrt
+#   iterations 1..k-1: matvec, 2 dot, 3 axpy, norm                   n^2 + 6n,    1 sqrt
+#   iteration k:      matvec, dot, 2 axpy, norm                      n^2 + 4n,    1 sqrt
+#   true residual:    matvec, norm                                   n^2 + n,     1 sqrt
+
+
+def converged_counts(n, k, *, preconditioned=False, x0=False):
+    """Expected (long_ops, calls, sqrts) per op type for a clean CONVERGED run."""
+    calls = {"matvec": k + 1, "dot": 2 * k, "axpy": 3 * k - 1, "norm": k + 2}
+    if preconditioned:
+        calls["matvec"] += k  # once in setup, once in each of iterations 1..k-1
+    if x0:
+        calls["matvec"] += 1
+        calls["norm"] += 1
+    long_ops = {op: c * (n * n if op == "matvec" else n) for op, c in calls.items()}
+    return long_ops, calls, {"norm": calls["norm"]}
+
+
+def assert_ledger(ledger, long_ops, calls, sqrts):
+    assert dict(ledger.long_ops) == long_ops
+    assert dict(ledger.calls) == calls
+    assert dict(ledger.sqrts) == sqrts
+    assert ledger.total == sum(long_ops.values())
+
+
+def three_eigenvalue_system(n=12):
+    # Three distinct, well-separated eigenvalues: CG terminates in exactly 3
+    # iterations and the recursive residual stays close to the true one.
+    A = spd_with_eigenvalues(np.repeat([1.0, 2.0, 4.0], n // 3), seed=3)
+    b = np.random.default_rng(4).standard_normal(n)
+    return A, b
+
+
+def test_cost_of_converged_dense_run():
+    n = 12
+    A, b = three_eigenvalue_system(n)
+    with ops.Ledger() as ledger:
+        res = cg(A, b)
+    assert res.status is CGStatus.CONVERGED
+    assert res.iterations == 3
+    assert_ledger(ledger, *converged_counts(n, 3))
+    # 2n + 2 (n^2 + 6n) + (n^2 + 4n) + (n^2 + n): setup, two full iterations, the
+    # last iteration and the true-residual check.
+    assert ledger.total == 4 * n * n + 19 * n
+
+
+def test_cost_with_dense_preconditioner_and_x0():
+    n = 12
+    A, b = three_eigenvalue_system(n)
+    M_inv = np.diag(1.0 / np.diag(A))
+    with ops.Ledger() as ledger:
+        res = cg(A, b, x0=np.ones(n), preconditioner=M_inv)
+    assert res.status is CGStatus.CONVERGED
+    k = res.iterations
+    assert len(ledger.calls) == 4  # only matvec, dot, axpy, norm
+    assert_ledger(ledger, *converged_counts(n, k, preconditioned=True, x0=True))
+
+
+def test_cost_of_max_iter_includes_true_residual():
+    n = 10
+    A = spd_with_condition(n, 1e6)
+    b = np.ones(n)
+    with ops.Ledger() as ledger:
+        res = cg(A, b, max_iter=2)
+    assert res.status is CGStatus.MAX_ITER
+    # Setup 2n; two full iterations 2 (n^2 + 6n); the reported residual is recomputed
+    # as b - A x: n^2 + n.
+    assert_ledger(
+        ledger,
+        {"matvec": 3 * n * n, "dot": 5 * n, "axpy": 6 * n, "norm": 4 * n},
+        {"matvec": 3, "dot": 5, "axpy": 6, "norm": 4},
+        {"norm": 4},
+    )
+
+
+def test_cost_of_nonpositive_curvature_stop():
+    n = 5
+    with ops.Ledger() as ledger:
+        res = cg(-np.eye(n), np.ones(n))
+    assert res.status is CGStatus.NONPOSITIVE_CURVATURE
+    # Setup 2n, then A p and p^T A p. r is still the true residual: no recomputation.
+    assert_ledger(
+        ledger,
+        {"matvec": n * n, "dot": 2 * n, "norm": n},
+        {"matvec": 1, "dot": 2, "norm": 1},
+        {"norm": 1},
+    )
+
+
+def test_true_residual_checks_and_restarts_are_counted():
+    # The drift setup of test_residual_replacement_recovers_from_drift: the operator is
+    # wrong on its first application only, so at least one true-residual check fails
+    # and CG restarts. The operator charges itself through ops.matvec.
+    n = 20
+    A = spd_with_condition(n, 10.0, seed=27)
+    b = np.random.default_rng(28).standard_normal(n)
+    delta = 1e-6 * np.random.default_rng(29).standard_normal(n)
+    applications = []
+
+    def first_call_wrong(v):
+        applications.append(1)
+        out = ops.matvec(A, v)
+        return out + delta * np.linalg.norm(out) if len(applications) == 1 else out
+
+    with ops.Ledger() as ledger:
+        res = cg(first_call_wrong, b, rtol=1e-12)
+    assert res.status is CGStatus.CONVERGED
+    k = res.iterations
+    checks = len(applications) - k
+    assert checks >= 2
+    # Each check: A x and ||b - A x||. Each failed check restarts with one dot (r^T z)
+    # in place of the rz_new dot and the p axpy of that iteration, so:
+    #   matvec = k + checks          norm = 1 + k + checks
+    #   dot    = 1 + k + (k - checks) + (checks - 1) = 2k
+    #   axpy   = 2k + (k - checks)
+    assert dict(ledger.calls) == {
+        "matvec": k + checks,
+        "norm": 1 + k + checks,
+        "dot": 2 * k,
+        "axpy": 3 * k - checks,
+    }
+    assert ledger.total == (k + checks) * n * n + (1 + k + checks + 2 * k + 3 * k - checks) * n
+
+
+def test_callable_operator_owns_its_cost():
+    n = 12
+    A, b = three_eigenvalue_system(n)
+    with ops.Ledger() as ledger:
+        res = cg(lambda v: A @ v, b)
+    assert res.status is CGStatus.CONVERGED
+    long_ops, calls, sqrts = converged_counts(n, res.iterations)
+    del long_ops["matvec"], calls["matvec"]
+    assert_ledger(ledger, long_ops, calls, sqrts)
+
+    # A callable that charges its work through ops is counted like a dense matrix.
+    with ops.Ledger() as ledger:
+        cg(lambda v: ops.matvec(A, v), b)
+    assert_ledger(ledger, *converged_counts(n, res.iterations))
+
+
+def test_cost_goes_to_the_active_child_ledger():
+    A, b = three_eigenvalue_system()
+    with ops.Ledger() as root:
+        with root.child("inner") as inner:
+            cg(A, b)
+    assert inner.total > 0
+    assert root.total == inner.total
