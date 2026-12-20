@@ -86,9 +86,37 @@ Deviations from the reference
 - Additional stopping states, so that nothing is returned silently: non-finite
   values (:attr:`CGStatus.NON_FINITE`) and ``r^T M^{-1} r <= 0`` for nonzero ``r``
   (:attr:`CGStatus.PRECONDITIONER_NOT_SPD`).
-- Numerical work goes through the local helpers ``_dot``, ``_axpy``, ``_norm`` and
-  ``_apply``, so cost accounting through ``infimum.ops`` (D2) can be wired in at one
-  place.
+
+Cost (D2)
+---------
+All vector work goes through :mod:`infimum.ops` and is recorded in the active
+:class:`~infimum.ops.Ledger`; with no active ledger nothing is counted. A dense ``A``
+or dense preconditioner is applied with :func:`infimum.ops.matvec` (``n^2`` long
+operations, recorded as ``"matvec"``). A **callable** operator or preconditioner owns
+its cost: CG records nothing for calling it, so the callable must charge its own work
+(through ``infimum.ops`` or :func:`infimum.ops.record`) if it is to be counted.
+
+Per iteration, with ``c_A`` and ``c_M`` the cost of one application of ``A`` and of
+``M^{-1}`` (``n^2`` each when dense, 0 when there is no preconditioner, the
+callable's own charge otherwise)::
+
+    Ap = A p                      c_A                 matvec
+    pAp = p^T Ap                  n                   dot
+    x = x + alpha p               n                   axpy
+    r = r - alpha Ap              n                   axpy
+    ||r||                         n  (+ 1 sqrt)       norm
+    z = M^{-1} r                  c_M                 matvec
+    rz_new = r^T z                n                   dot
+    p = z + beta p                n                   axpy
+
+that is ``c_A + c_M + 6 n`` long operations and one square root. The scalar
+divisions ``alpha`` and ``beta`` are O(1) and not counted. Setup costs ``||b||``
+(``n`` + 1 sqrt), ``r^T z`` (``n``) and ``c_M``, plus ``c_A`` and one more norm when
+``x0`` is given. Each true-residual check (see "Residual check") costs ``c_A`` and
+one norm; when it does not converge, the restart costs ``c_M`` and one dot instead
+of the last ``c_M``, dot and axpy of that iteration. A recursive residual that is
+returned without a check (MAX_ITER and the breakdown statuses) is replaced by a true
+one at cost ``c_A`` and one norm.
 """
 
 from __future__ import annotations
@@ -98,6 +126,8 @@ from enum import Enum
 from typing import Callable, Union
 
 import numpy as np
+
+from infimum import ops
 
 __all__ = ["CGResult", "CGStatus", "cg"]
 
@@ -168,29 +198,29 @@ class CGResult:
 
 
 # --- numerical primitives ------------------------------------------------------------
-# Every costly operation of the solver goes through these helpers, so cost accounting
-# (infimum.ops, D2) can replace them in one place. Over- and underflow inside them are
-# not warnings: the solver checks every result for finiteness and reports NON_FINITE.
+# Thin wrappers over infimum.ops, which records their cost. Over- and underflow inside
+# them are not warnings: the solver checks every result for finiteness and reports
+# NON_FINITE.
 
 
 def _dot(u: np.ndarray, v: np.ndarray) -> float:
     with np.errstate(over="ignore", invalid="ignore"):
-        return float(u @ v)
+        return float(ops.dot(u, v))
 
 
 def _axpy(alpha: float, x: np.ndarray, y: np.ndarray) -> np.ndarray:
     """Return ``alpha * x + y`` as a new array."""
     with np.errstate(over="ignore", invalid="ignore"):
-        return alpha * x + y
+        return ops.axpy(alpha, x, y)
 
 
 def _norm(v: np.ndarray) -> float:
     with np.errstate(over="ignore", invalid="ignore"):
-        return float(np.linalg.norm(v))
+        return float(ops.norm(v))
 
 
 def _apply(op: Callable[[np.ndarray], np.ndarray], v: np.ndarray) -> np.ndarray:
-    """Apply a validated linear operator (matrix-vector product or callable)."""
+    """Apply a validated linear operator (dense ``ops.matvec`` or callable)."""
     return op(v)
 
 
@@ -239,7 +269,12 @@ def _as_operator(op, n: int, name: str) -> Callable[[np.ndarray], np.ndarray]:
     asym = np.linalg.norm(mat - mat.T)
     if asym > 2 * n * _EPS * np.linalg.norm(mat):
         raise ValueError(f"{name} must be symmetric (||{name} - {name}^T||_F = {asym:.3e})")
-    return lambda v: mat @ v
+
+    def apply_dense(v: np.ndarray) -> np.ndarray:
+        with np.errstate(over="ignore", invalid="ignore"):
+            return ops.matvec(mat, v)
+
+    return apply_dense
 
 
 def _check_tolerance(value: float, name: str) -> float:
@@ -307,7 +342,8 @@ def cg(
         raise ValueError(f"max_iter must be a non-negative integer, got {max_iter!r}")
     max_iter = int(max_iter)
 
-    tol = max(rtol * _norm(b), atol)
+    b_norm = _norm(b)
+    tol = max(rtol * b_norm, atol)
 
     def precondition(r: np.ndarray) -> np.ndarray:
         return r if apply_M is None else _apply(apply_M, r)
@@ -320,10 +356,10 @@ def cg(
         r = b - Ax
         return r, _norm(r)
 
-    def finish(status, x, k, history, r, r_is_true, direction=None) -> CGResult:
+    def finish(status, x, k, history, r_true_norm, direction=None) -> CGResult:
         # The reported residual must belong to the returned x: recompute it whenever
-        # r was updated recursively.
-        residual_norm = _norm(r) if r_is_true else true_residual(x)[1]
+        # r was updated recursively (r_true_norm is None).
+        residual_norm = true_residual(x)[1] if r_true_norm is None else r_true_norm
         return CGResult(
             x=x,
             status=status,
@@ -348,34 +384,34 @@ def cg(
     if x0 is None:
         x = np.zeros(n)
         r = b.copy()
-        r_norm = _norm(r)
+        r_norm = b_norm
     else:
         x = _as_vector(x0, n, "x0").copy()
         r, r_norm = true_residual(x)
         if not np.isfinite(r_norm):
             return CGResult(x, CGStatus.NON_FINITE, 0, float("nan"), ())
     history.append(r_norm)
-    # True while r was computed as b - A x rather than updated recursively.
-    r_is_true = True
+    # ||r|| while r was computed as b - A x; None once r is updated recursively.
+    r_true_norm: float | None = r_norm
 
     if r_norm <= tol:
-        return finish(CGStatus.CONVERGED, x, k, history, r, r_is_true)
+        return finish(CGStatus.CONVERGED, x, k, history, r_true_norm)
     z, rz, bad = start_direction(r)
     if bad is not None:
-        return finish(bad, x, k, history, r, r_is_true)
+        return finish(bad, x, k, history, r_true_norm)
     p = z
 
     while True:
         if k == max_iter:
-            return finish(CGStatus.MAX_ITER, x, k, history, r, r_is_true)
+            return finish(CGStatus.MAX_ITER, x, k, history, r_true_norm)
 
         Ap = _apply(apply_A, p)
         pAp = _dot(p, Ap)
         if not (np.all(np.isfinite(Ap)) and np.isfinite(pAp)):
-            return finish(CGStatus.NON_FINITE, x, k, history, r, r_is_true)
+            return finish(CGStatus.NON_FINITE, x, k, history, r_true_norm)
         if pAp <= 0:
             return finish(
-                CGStatus.NONPOSITIVE_CURVATURE, x, k, history, r, r_is_true, direction=p.copy()
+                CGStatus.NONPOSITIVE_CURVATURE, x, k, history, r_true_norm, direction=p.copy()
             )
 
         alpha = rz / pAp
@@ -383,8 +419,8 @@ def cg(
         r_new = _axpy(-alpha, Ap, r)
         r_norm = _norm(r_new)
         if not (np.isfinite(alpha) and np.all(np.isfinite(x_new)) and np.isfinite(r_norm)):
-            return finish(CGStatus.NON_FINITE, x, k, history, r, r_is_true)
-        x, r, r_is_true = x_new, r_new, False
+            return finish(CGStatus.NON_FINITE, x, k, history, r_true_norm)
+        x, r, r_true_norm = x_new, r_new, None
         k += 1
         history.append(r_norm)
 
@@ -392,20 +428,20 @@ def cg(
             r_check, r_check_norm = true_residual(x)
             if not np.isfinite(r_check_norm):
                 return CGResult(x, CGStatus.NON_FINITE, k, float("nan"), tuple(history))
-            r, r_is_true = r_check, True
+            r, r_true_norm = r_check, r_check_norm
             if r_check_norm <= tol:
-                return finish(CGStatus.CONVERGED, x, k, history, r, r_is_true)
+                return finish(CGStatus.CONVERGED, x, k, history, r_true_norm)
             # The recursive residual drifted from the true one: continue from the true
             # residual with a restarted direction.
             z, rz, bad = start_direction(r)
             if bad is not None:
-                return finish(bad, x, k, history, r, r_is_true)
+                return finish(bad, x, k, history, r_true_norm)
             p = z
             continue
 
         z, rz_new, bad = start_direction(r)
         if bad is not None:
-            return finish(bad, x, k, history, r, r_is_true)
+            return finish(bad, x, k, history, r_true_norm)
         beta = rz_new / rz
         rz = rz_new
         p = _axpy(beta, p, z)
