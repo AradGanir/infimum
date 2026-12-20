@@ -102,19 +102,22 @@ callable's own charge otherwise)::
 
     Ap = A p                      c_A                 matvec
     pAp = p^T Ap                  n                   dot
+    alpha = rz / pAp              1                   div
     x = x + alpha p               n                   axpy
     r = r - alpha Ap              n                   axpy
     ||r||                         n  (+ 1 sqrt)       norm
     z = M^{-1} r                  c_M                 matvec
     rz_new = r^T z                n                   dot
+    beta = rz_new / rz            1                   div
     p = z + beta p                n                   axpy
 
-that is ``c_A + c_M + 6 n`` long operations and one square root. The scalar
-divisions ``alpha`` and ``beta`` are O(1) and not counted. Setup costs ``||b||``
-(``n`` + 1 sqrt), ``r^T z`` (``n``) and ``c_M``, plus ``c_A`` and one more norm when
-``x0`` is given. Each true-residual check (see "Residual check") costs ``c_A`` and
-one norm; when it does not converge, the restart costs ``c_M`` and one dot instead
-of the last ``c_M``, dot and axpy of that iteration. A recursive residual that is
+that is ``c_A + c_M + 6 n + 2`` long operations and one square root. Setup costs
+``||b||`` (``n`` + 1 sqrt), ``rtol * ||b||`` (1, ``"mul"``), ``r^T z`` (``n``) and
+``c_M``, plus ``c_A`` and one more norm when ``x0`` is given. Each true-residual
+check (see "Residual check") costs ``c_A`` and one norm; when it does not converge,
+the restart costs ``c_M`` and one dot instead of the last ``c_M``, dot, ``beta``
+division and axpy of that iteration. The last iteration of a converged run stops
+before ``z``, so it does no ``beta`` division either. A recursive residual that is
 returned without a check (MAX_ITER and the breakdown statuses) is replaced by a true
 one at cost ``c_A`` and one norm.
 """
@@ -217,6 +220,18 @@ def _axpy(alpha: float, x: np.ndarray, y: np.ndarray) -> np.ndarray:
 def _norm(v: np.ndarray) -> float:
     with np.errstate(over="ignore", invalid="ignore"):
         return float(ops.norm(v))
+
+
+def _mul(a: float, b: float) -> float:
+    with np.errstate(over="ignore", invalid="ignore"):
+        return float(ops.mul(a, b))
+
+
+def _div(a: float, b: float) -> float:
+    # Callers only divide by positive numbers; overflow is caught by the
+    # finiteness checks.
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        return float(ops.div(a, b))
 
 
 def _apply(op: Callable[[np.ndarray], np.ndarray], v: np.ndarray) -> np.ndarray:
@@ -343,7 +358,7 @@ def cg(
     max_iter = int(max_iter)
 
     b_norm = _norm(b)
-    tol = max(rtol * b_norm, atol)
+    tol = max(_mul(rtol, b_norm), atol)
 
     def precondition(r: np.ndarray) -> np.ndarray:
         return r if apply_M is None else _apply(apply_M, r)
@@ -414,7 +429,7 @@ def cg(
                 CGStatus.NONPOSITIVE_CURVATURE, x, k, history, r_true_norm, direction=p.copy()
             )
 
-        alpha = rz / pAp
+        alpha = _div(rz, pAp)
         x_new = _axpy(alpha, p, x)
         r_new = _axpy(-alpha, Ap, r)
         r_norm = _norm(r_new)
@@ -442,6 +457,6 @@ def cg(
         z, rz_new, bad = start_direction(r)
         if bad is not None:
             return finish(bad, x, k, history, r_true_norm)
-        beta = rz_new / rz
+        beta = _div(rz_new, rz)
         rz = rz_new
         p = _axpy(beta, p, z)

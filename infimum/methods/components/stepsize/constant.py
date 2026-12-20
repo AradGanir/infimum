@@ -20,7 +20,7 @@ class Constant(StepSize):
 
     For an L-smooth convex ``f``, gradient descent with ``0 < alpha < 2/L``
     decreases ``f`` monotonically; ``alpha = 1/L`` is the classical choice
-    ([Nesterov04] §2.1.5). There is no default
+    ([nesterov2004] §2.1.5). There is no default
     because a good value depends on the problem's ``L``.
 
     Cost: one ``axpy`` (n long operations).

@@ -13,7 +13,7 @@ INFO = MethodInfo(name="test method", category="test", requires=Capability.VALUE
 def test_gradient_descent_is_registered():
     assert REGISTRY["Gradient descent"] is GradientDescent
     info = GradientDescent.info
-    assert info.category == "firstorder" and info.reference == "Cauchy1847"
+    assert info.category == "firstorder" and info.reference == "cauchy1847"
     assert info.requires == Capability.VALUE | Capability.GRADIENT
 
 

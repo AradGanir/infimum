@@ -59,8 +59,9 @@ class DemoStatus:
         self.name = name
 
 
-def _trace(f: np.ndarray, grad_norm: np.ndarray, cost_per_iter: float,
-           seconds_per_iter: float) -> dict[str, np.ndarray]:
+def _trace(
+    f: np.ndarray, grad_norm: np.ndarray, cost_per_iter: float, seconds_per_iter: float
+) -> dict[str, np.ndarray]:
     k = np.arange(f.size, dtype=np.float64)
     return {
         "k": k,
@@ -84,15 +85,24 @@ def synthetic_convergence() -> list[DemoResult]:
     # A run that stagnates and then fails in its line search.
     e_fail = 10.0 * (0.9 ** np.arange(40)) + 2e-3
     return [
-        DemoResult("Gradient descent", "synthetic/quadratic",
-                   _trace(e_lin, np.sqrt(2 * e_lin), 3 * n**2, 1e-4),
-                   DemoStatus("CONVERGED")),
-        DemoResult("Newton", "synthetic/quadratic",
-                   _trace(e_quad, np.sqrt(2 * e_quad), n**3 / 3 + 2 * n**2, 2e-3),
-                   DemoStatus("CONVERGED")),
-        DemoResult("Heavy ball", "synthetic/quadratic",
-                   _trace(e_fail, np.sqrt(2 * e_fail), 4 * n**2, 1.5e-4),
-                   DemoStatus("LINESEARCH_FAILED")),
+        DemoResult(
+            "Gradient descent",
+            "synthetic/quadratic",
+            _trace(e_lin, np.sqrt(2 * e_lin), 3 * n**2, 1e-4),
+            DemoStatus("CONVERGED"),
+        ),
+        DemoResult(
+            "Newton",
+            "synthetic/quadratic",
+            _trace(e_quad, np.sqrt(2 * e_quad), n**3 / 3 + 2 * n**2, 2e-3),
+            DemoStatus("CONVERGED"),
+        ),
+        DemoResult(
+            "Heavy ball",
+            "synthetic/quadratic",
+            _trace(e_fail, np.sqrt(2 * e_fail), 4 * n**2, 1.5e-4),
+            DemoStatus("LINESEARCH_FAILED"),
+        ),
     ]
 
 
@@ -101,13 +111,15 @@ def rosenbrock(x: np.ndarray) -> np.ndarray:
 
 
 def rosenbrock_grad(x: np.ndarray) -> np.ndarray:
-    return np.array([-400.0 * x[0] * (x[1] - x[0] ** 2) - 2.0 * (1.0 - x[0]),
-                     200.0 * (x[1] - x[0] ** 2)])
+    return np.array(
+        [-400.0 * x[0] * (x[1] - x[0] ** 2) - 2.0 * (1.0 - x[0]), 200.0 * (x[1] - x[0] ** 2)]
+    )
 
 
 def rosenbrock_hess(x: np.ndarray) -> np.ndarray:
-    return np.array([[1200.0 * x[0] ** 2 - 400.0 * x[1] + 2.0, -400.0 * x[0]],
-                     [-400.0 * x[0], 200.0]])
+    return np.array(
+        [[1200.0 * x[0] ** 2 - 400.0 * x[1] + 2.0, -400.0 * x[0]], [-400.0 * x[0], 200.0]]
+    )
 
 
 def _backtracking_path(x0: np.ndarray, direction, max_iter: int) -> np.ndarray:
@@ -144,8 +156,16 @@ def rosenbrock_results() -> list[DemoResult]:
         g = np.array([np.linalg.norm(rosenbrock_grad(x)) for x in xs])
         trace = _trace(f, g, cost_per_iter=1.0, seconds_per_iter=1e-5)
         trace["x"] = xs
-        results.append(DemoResult(method, "mgh/rosenbrock", trace, DemoStatus("CONVERGED"),
-                                  f_star=0.0, x_star=np.array([1.0, 1.0])))
+        results.append(
+            DemoResult(
+                method,
+                "mgh/rosenbrock",
+                trace,
+                DemoStatus("CONVERGED"),
+                f_star=0.0,
+                x_star=np.array([1.0, 1.0]),
+            )
+        )
     return results
 
 
@@ -168,8 +188,7 @@ def main() -> list[Path]:
 
     rosen = rosenbrock_results()
     fig, axes = plt.subplots(1, 2, figsize=figsize(1.0, 0.42))
-    contour_path(rosenbrock, rosen, xlim=(-1.6, 1.6), ylim=(-0.6, 1.8), ax=axes[0],
-                 vectorized=True)
+    contour_path(rosenbrock, rosen, xlim=(-1.6, 1.6), ylim=(-0.6, 1.8), ax=axes[0], vectorized=True)
     convergence(rosen, y="f_gap", x="k", ax=axes[1])
     written += savefig(fig, OUT / "rosenbrock")
     plt.close(fig)

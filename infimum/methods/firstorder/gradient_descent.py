@@ -7,7 +7,7 @@ Name and summary:
     quadratics).
 
 Reference:
-    [Cauchy1847] for the method. [nocedal2006] Nocedal & Wright, Numerical
+    [cauchy1847] for the method. [nocedal2006] Nocedal & Wright, Numerical
     Optimization, 2nd ed., 2006: §2.2 (steepest descent direction), §3.1 and
     Algorithm 3.1 (backtracking line search), §3.3 and Theorem 3.3 (rate of
     convergence).
@@ -85,7 +85,7 @@ class GradientDescent(Method):
         name="Gradient descent",
         category="firstorder",
         requires=Capability.VALUE | Capability.GRADIENT,
-        reference="Cauchy1847",
+        reference="cauchy1847",
         hyperparameters=(
             Hyperparameter(
                 name="step",

@@ -60,8 +60,10 @@ def test_convergence_log_xscale_option():
 
 def test_convergence_one_line_per_result_with_palette_colors():
     p = palette_for("GD", "Newton")
-    rs = [FakeResult("GD", make_trace(0.9 ** np.arange(30))),
-          FakeResult("Newton", make_trace(0.1 ** np.arange(5)))]
+    rs = [
+        FakeResult("GD", make_trace(0.9 ** np.arange(30))),
+        FakeResult("Newton", make_trace(0.1 ** np.arange(5))),
+    ]
     ax = convergence(rs, palette=p)
     for name in ("GD", "Newton"):
         (line,) = lines_with_label(ax, name)
@@ -77,13 +79,13 @@ def test_color_follows_name_not_plot_order():
     ax1 = convergence([a, b], palette=p)
     ax2 = convergence([b, a], palette=p)
     for name in ("GD", "Newton"):
-        assert (lines_with_label(ax1, name)[0].get_color()
-                == lines_with_label(ax2, name)[0].get_color())
+        assert (
+            lines_with_label(ax1, name)[0].get_color() == lines_with_label(ax2, name)[0].get_color()
+        )
 
 
 def test_repeated_method_gets_one_legend_entry():
-    rs = [FakeResult("GD", make_trace(0.9 ** np.arange(10)), problem_id=f"p{i}")
-          for i in range(3)]
+    rs = [FakeResult("GD", make_trace(0.9 ** np.arange(10)), problem_id=f"p{i}") for i in range(3)]
     ax = convergence(rs, palette=palette_for("GD"))
     assert [t.get_text() for t in ax.get_legend().get_texts()] == ["GD"]
     assert len([ln for ln in ax.get_lines() if ln.get_xdata().size > 1]) == 3
@@ -182,8 +184,7 @@ def test_invalid_arguments_raise():
 
 def test_draws_into_given_axes():
     fig, ax = plt.subplots()
-    out = convergence([FakeResult("GD", make_trace([1.0, 0.5]))], ax=ax,
-                      palette=palette_for("GD"))
+    out = convergence([FakeResult("GD", make_trace([1.0, 0.5]))], ax=ax, palette=palette_for("GD"))
     assert out is ax
 
 
@@ -198,11 +199,13 @@ def test_color_collision_warns():
 
 
 def test_contour_path_marks_start_end_and_x_star():
-    r = FakeResult("GD", make_trace(np.linspace(5, 0, 15), with_x=True),
-                   x_star=np.array([1.0, 1.0]))
+    r = FakeResult(
+        "GD", make_trace(np.linspace(5, 0, 15), with_x=True), x_star=np.array([1.0, 1.0])
+    )
     p = palette_for("GD")
-    ax = contour_path(rosenbrock, [r], xlim=(-1.5, 1.5), ylim=(-0.5, 1.5), levels=15,
-                      vectorized=True, palette=p)
+    ax = contour_path(
+        rosenbrock, [r], xlim=(-1.5, 1.5), ylim=(-0.5, 1.5), levels=15, vectorized=True, palette=p
+    )
     (path,) = lines_with_label(ax, "GD")
     np.testing.assert_array_equal(path.get_xdata(), r.trace["x"][:, 0])
     markers = {ln.get_marker() for ln in ax.get_lines()}
@@ -216,8 +219,15 @@ def test_contour_path_marks_start_end_and_x_star():
 
 def test_contour_levels_are_log_spaced():
     r = FakeResult("GD", make_trace(np.ones(5), with_x=True), x_star=None)
-    ax = contour_path(rosenbrock, [r], xlim=(-1.5, 1.5), ylim=(-0.5, 1.5), levels=12,
-                      vectorized=True, palette=palette_for("GD"))
+    ax = contour_path(
+        rosenbrock,
+        [r],
+        xlim=(-1.5, 1.5),
+        ylim=(-0.5, 1.5),
+        levels=12,
+        vectorized=True,
+        palette=palette_for("GD"),
+    )
     (cs,) = [c for c in ax.collections if hasattr(c, "levels")]
     ratios = cs.levels[1:] / cs.levels[:-1]
     np.testing.assert_allclose(ratios, ratios[0], rtol=1e-10)
@@ -238,10 +248,18 @@ def test_contour_pointwise_matches_vectorized():
 
 
 def test_contour_explicit_levels_and_failure_end():
-    r = FakeResult("GD", make_trace(np.ones(6), with_x=True),
-                   status=FakeStatus("LINESEARCH_FAILED"))
-    ax = contour_path(rosenbrock, [r], xlim=(-1.5, 1.5), ylim=(-0.5, 1.5),
-                      levels=[1.0, 10.0, 100.0], vectorized=True, palette=palette_for("GD"))
+    r = FakeResult(
+        "GD", make_trace(np.ones(6), with_x=True), status=FakeStatus("LINESEARCH_FAILED")
+    )
+    ax = contour_path(
+        rosenbrock,
+        [r],
+        xlim=(-1.5, 1.5),
+        ylim=(-0.5, 1.5),
+        levels=[1.0, 10.0, 100.0],
+        vectorized=True,
+        palette=palette_for("GD"),
+    )
     assert any(ln.get_marker() == "X" for ln in ax.get_lines())
 
 
@@ -260,8 +278,9 @@ def test_contour_rejects_bad_inputs():
     with pytest.raises(ValueError, match="vectorized"):
         contour_path(lambda x: 1.0, [good], (-1, 1), (-1, 1), vectorized=True, palette=p)
     with pytest.raises(ValueError, match="constant"):
-        contour_path(lambda x: 0.0 * x[0], [good], (-1, 1), (-1, 1), vectorized=True,
-                     resolution=5, palette=p)
+        contour_path(
+            lambda x: 0.0 * x[0], [good], (-1, 1), (-1, 1), vectorized=True, resolution=5, palette=p
+        )
 
 
 # --- panels and rendering -------------------------------------------------------------
@@ -269,9 +288,10 @@ def test_contour_rejects_bad_inputs():
 
 def test_convergence_panels_layout(tmp_path):
     p = palette_for("GD", "Newton")
-    rs = [FakeResult("GD", make_trace(0.9 ** np.arange(30))),
-          FakeResult("Newton", make_trace([1.0, 1e-2, 1e-6, 0.0]),
-                     status=FakeStatus("NON_FINITE"))]
+    rs = [
+        FakeResult("GD", make_trace(0.9 ** np.arange(30))),
+        FakeResult("Newton", make_trace([1.0, 1e-2, 1e-6, 0.0]), status=FakeStatus("NON_FINITE")),
+    ]
     fig, axes = convergence_panels(rs, palette=p)
     assert len(axes) == 2
     assert [ax.get_xlabel() for ax in axes] == ["iteration $k$", "cost (long operations)"]
@@ -284,8 +304,9 @@ def test_convergence_panels_layout(tmp_path):
 
 def test_convergence_panels_mixed_y_does_not_share():
     rs = [FakeResult("GD", make_trace(0.9 ** np.arange(10)))]
-    fig, axes = convergence_panels(rs, panels=[("k", "f_gap"), ("k", "grad_norm")],
-                                   palette=palette_for("GD"))
+    fig, axes = convergence_panels(
+        rs, panels=[("k", "f_gap"), ("k", "grad_norm")], palette=palette_for("GD")
+    )
     assert axes[1].get_ylabel() == r"$\|\nabla f(x_k)\|$"
 
 
@@ -380,18 +401,25 @@ def test_contour_stationary_path_has_no_interior_markers():
 
 def test_figures_render_and_save_without_warnings(tmp_path):
     p = palette_for("GD", "Newton")
-    rs = [FakeResult("GD", make_trace(0.9 ** np.arange(40), with_x=True),
-                     x_star=np.array([1.0, 1.0])),
-          FakeResult("Newton", make_trace([1.0, 1e-3, 0.0], with_x=True),
-                     status=FakeStatus("LINESEARCH_FAILED"))]
+    rs = [
+        FakeResult(
+            "GD", make_trace(0.9 ** np.arange(40), with_x=True), x_star=np.array([1.0, 1.0])
+        ),
+        FakeResult(
+            "Newton",
+            make_trace([1.0, 1e-3, 0.0], with_x=True),
+            status=FakeStatus("LINESEARCH_FAILED"),
+        ),
+    ]
     # Record every warning, independently of the pytest filter configuration.
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         fig, axes = plt.subplots(1, 3)
         convergence(rs, ax=axes[0], palette=p)
         convergence(rs, y="grad_norm", x="time", ax=axes[1], palette=p)
-        contour_path(rosenbrock, rs, (-1.5, 1.5), (-0.5, 1.5), ax=axes[2], vectorized=True,
-                     palette=p)
+        contour_path(
+            rosenbrock, rs, (-1.5, 1.5), (-0.5, 1.5), ax=axes[2], vectorized=True, palette=p
+        )
         written = savefig(fig, tmp_path / "all")
     # matplotlib 3.9 on Python 3.9 trips pyparsing deprecations; not ours.
     ours = [w for w in caught if "pyparsing" not in type(w.message).__module__]

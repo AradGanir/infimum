@@ -2,7 +2,7 @@
 
 A citation is any of:
 
-- ``[key]`` in a docstring (``[GVL13] Alg. 4.2.2``, ``[nocedal2006] §3.1``);
+- ``[key]`` in a docstring (``[golub2013] Alg. 4.2.2``, ``[nocedal2006] §3.1``);
 - a reference bullet ``- ``key``: ...`` in a docstring;
 - a ``reference="key"`` keyword argument (``MethodInfo``, ``Problem``).
 """
@@ -20,10 +20,13 @@ ROOT = Path(__file__).resolve().parent.parent
 BIB = ROOT / "refs.bib"
 PACKAGE = ROOT / "infimum"
 
-# Keys in refs.bib are an author or acronym followed by a 2- or 4-digit year.
+# Citations are matched loosely, so a key in an old or wrong format is still
+# found (and then fails the bib checks) instead of being skipped.
 _KEY = r"[A-Za-z][A-Za-z_-]*\d{2}(?:\d{2})?[a-z]?"
 _BRACKET_CITE = re.compile(rf"\[({_KEY})\]")
 _BULLET_CITE = re.compile(rf"^\s*[-*]\s+``({_KEY})``\s*:", re.MULTILINE)
+# D13: lowercase first-author surname + 4-digit year, letter suffix on collision.
+_D13_KEY = re.compile(r"[a-z]+\d{4}[a-z]?")
 _ENTRY_START = re.compile(r"@(\w+)\s*\{\s*([^,\s]+)\s*,")
 
 
@@ -108,6 +111,12 @@ def test_bib_keys_are_unique():
     assert not duplicates, f"duplicate keys in refs.bib: {duplicates}"
 
 
+def test_bib_keys_follow_d13():
+    keys = [key for _, key in parse_bib(BIB.read_text(encoding="utf-8"))]
+    bad = sorted(key for key in keys if not _D13_KEY.fullmatch(key))
+    assert not bad, f"keys not in lowercase surname + year form (D13): {bad}"
+
+
 def test_bib_has_one_header():
     text = BIB.read_text(encoding="utf-8")
     assert text.count("% Every reference cited") == 1
@@ -116,7 +125,7 @@ def test_bib_has_one_header():
 def test_citations_are_found():
     # Guards the scanner itself: if it silently found nothing, the next test
     # would pass vacuously.
-    assert {"nocedal2006", "GVL13", "MGH81"} <= set(cited_keys())
+    assert {"nocedal2006", "golub2013", "more1981"} <= set(cited_keys())
 
 
 def test_every_cited_key_is_in_bib():

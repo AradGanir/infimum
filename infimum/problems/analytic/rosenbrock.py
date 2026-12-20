@@ -1,7 +1,7 @@
 """Extended Rosenbrock function, MGH problem 1 (n = 2).
 
-References: [MGH81] Moré, Garbow & Hillstrom, "Testing unconstrained
-optimization software", ACM TOMS 7(1), 1981, problem (1); [Rosenbrock60].
+References: [more1981] Moré, Garbow & Hillstrom, "Testing unconstrained
+optimization software", ACM TOMS 7(1), 1981, problem (1); [rosenbrock1960].
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ __all__ = ["Rosenbrock"]
 class Rosenbrock(Problem):
     """``f(x) = 100 (x₂ − x₁²)² + (1 − x₁)²``.
 
-    As in [MGH81] (1): residuals ``r₁ = 10 (x₂ − x₁²)``, ``r₂ = 1 − x₁`` and
+    As in [more1981] (1): residuals ``r₁ = 10 (x₂ − x₁²)``, ``r₂ = 1 − x₁`` and
     ``f = r₁² + r₂²``; standard start ``x0 = (−1.2, 1)``, minimizer
     ``x* = (1, 1)`` with ``f* = 0``. A curved, narrow valley: nonconvex,
     with Hessian condition number ≈ 2.5e3 at ``x*``.
@@ -34,7 +34,7 @@ class Rosenbrock(Problem):
             f_star=0.0,
             capabilities=Capability.VALUE | Capability.GRADIENT | Capability.HESSIAN,
             tags=("mgh", "nonconvex"),
-            reference="MGH81",
+            reference="more1981",
         )
 
     def value(self, x: np.ndarray) -> float:

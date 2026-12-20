@@ -25,6 +25,7 @@ never modified; finiteness is not checked here.
 from infimum.ops._blas import axpy, dot, matmul, matvec, norm, outer, rmatvec
 from infimum.ops._dense import LUResult, QRResult, cholesky, lu, qr, solve, solve_triangular
 from infimum.ops._ledger import CostSummary, Ledger, current_ledger, record
+from infimum.ops._scalar import div, mul
 
 __all__ = [
     "CostSummary",
@@ -34,10 +35,12 @@ __all__ = [
     "axpy",
     "cholesky",
     "current_ledger",
+    "div",
     "dot",
     "lu",
     "matmul",
     "matvec",
+    "mul",
     "norm",
     "outer",
     "qr",

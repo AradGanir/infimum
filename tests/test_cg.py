@@ -679,21 +679,29 @@ def test_result_is_frozen():
 # --- cost accounting (D2) -------------------------------------------------------------
 # Hand-computed counts for a dense n x n system, from the per-iteration table in the
 # module docstring. For k iterations that end in CONVERGED with no residual restart:
-#   setup:            norm(b), dot(r, z)                             2n,          1 sqrt
-#   iterations 1..k-1: matvec, 2 dot, 3 axpy, norm                   n^2 + 6n,    1 sqrt
-#   iteration k:      matvec, dot, 2 axpy, norm                      n^2 + 4n,    1 sqrt
+#   setup:            norm(b), mul(rtol, ||b||), dot(r, z)           2n + 1,      1 sqrt
+#   iterations 1..k-1: matvec, 2 dot, 3 axpy, norm, 2 div            n^2 + 6n + 2, 1 sqrt
+#   iteration k:      matvec, dot, 2 axpy, norm, div (alpha)         n^2 + 4n + 1, 1 sqrt
 #   true residual:    matvec, norm                                   n^2 + n,     1 sqrt
 
 
 def converged_counts(n, k, *, preconditioned=False, x0=False):
     """Expected (long_ops, calls, sqrts) per op type for a clean CONVERGED run."""
-    calls = {"matvec": k + 1, "dot": 2 * k, "axpy": 3 * k - 1, "norm": k + 2}
+    calls = {
+        "matvec": k + 1,
+        "dot": 2 * k,
+        "axpy": 3 * k - 1,
+        "norm": k + 2,
+        "mul": 1,
+        "div": 2 * k - 1,
+    }
     if preconditioned:
         calls["matvec"] += k  # once in setup, once in each of iterations 1..k-1
     if x0:
         calls["matvec"] += 1
         calls["norm"] += 1
-    long_ops = {op: c * (n * n if op == "matvec" else n) for op, c in calls.items()}
+    per_call = {"matvec": n * n, "mul": 1, "div": 1}
+    long_ops = {op: c * per_call.get(op, n) for op, c in calls.items()}
     return long_ops, calls, {"norm": calls["norm"]}
 
 
@@ -720,9 +728,9 @@ def test_cost_of_converged_dense_run():
     assert res.status is CGStatus.CONVERGED
     assert res.iterations == 3
     assert_ledger(ledger, *converged_counts(n, 3))
-    # 2n + 2 (n^2 + 6n) + (n^2 + 4n) + (n^2 + n): setup, two full iterations, the
-    # last iteration and the true-residual check.
-    assert ledger.total == 4 * n * n + 19 * n
+    # (2n + 1) + 2 (n^2 + 6n + 2) + (n^2 + 4n + 1) + (n^2 + n): setup, two full
+    # iterations, the last iteration and the true-residual check.
+    assert ledger.total == 4 * n * n + 19 * n + 6
 
 
 def test_cost_with_dense_preconditioner_and_x0():
@@ -733,7 +741,7 @@ def test_cost_with_dense_preconditioner_and_x0():
         res = cg(A, b, x0=np.ones(n), preconditioner=M_inv)
     assert res.status is CGStatus.CONVERGED
     k = res.iterations
-    assert len(ledger.calls) == 4  # only matvec, dot, axpy, norm
+    assert len(ledger.calls) == 6  # only matvec, dot, axpy, norm, mul, div
     assert_ledger(ledger, *converged_counts(n, k, preconditioned=True, x0=True))
 
 
@@ -744,12 +752,12 @@ def test_cost_of_max_iter_includes_true_residual():
     with ops.Ledger() as ledger:
         res = cg(A, b, max_iter=2)
     assert res.status is CGStatus.MAX_ITER
-    # Setup 2n; two full iterations 2 (n^2 + 6n); the reported residual is recomputed
-    # as b - A x: n^2 + n.
+    # Setup 2n + 1; two full iterations 2 (n^2 + 6n + 2); the reported residual is
+    # recomputed as b - A x: n^2 + n.
     assert_ledger(
         ledger,
-        {"matvec": 3 * n * n, "dot": 5 * n, "axpy": 6 * n, "norm": 4 * n},
-        {"matvec": 3, "dot": 5, "axpy": 6, "norm": 4},
+        {"matvec": 3 * n * n, "dot": 5 * n, "axpy": 6 * n, "norm": 4 * n, "mul": 1, "div": 4},
+        {"matvec": 3, "dot": 5, "axpy": 6, "norm": 4, "mul": 1, "div": 4},
         {"norm": 4},
     )
 
@@ -759,11 +767,12 @@ def test_cost_of_nonpositive_curvature_stop():
     with ops.Ledger() as ledger:
         res = cg(-np.eye(n), np.ones(n))
     assert res.status is CGStatus.NONPOSITIVE_CURVATURE
-    # Setup 2n, then A p and p^T A p. r is still the true residual: no recomputation.
+    # Setup 2n + 1, then A p and p^T A p; alpha is never formed. r is still the true
+    # residual: no recomputation.
     assert_ledger(
         ledger,
-        {"matvec": n * n, "dot": 2 * n, "norm": n},
-        {"matvec": 1, "dot": 2, "norm": 1},
+        {"matvec": n * n, "dot": 2 * n, "norm": n, "mul": 1},
+        {"matvec": 1, "dot": 2, "norm": 1, "mul": 1},
         {"norm": 1},
     )
 
@@ -790,17 +799,23 @@ def test_true_residual_checks_and_restarts_are_counted():
     checks = len(applications) - k
     assert checks >= 2
     # Each check: A x and ||b - A x||. Each failed check restarts with one dot (r^T z)
-    # in place of the rz_new dot and the p axpy of that iteration, so:
+    # in place of the rz_new dot, the beta division and the p axpy of that iteration,
+    # so:
     #   matvec = k + checks          norm = 1 + k + checks
     #   dot    = 1 + k + (k - checks) + (checks - 1) = 2k
     #   axpy   = 2k + (k - checks)
+    #   mul    = 1 (rtol ||b||)      div  = k + (k - checks)
     assert dict(ledger.calls) == {
         "matvec": k + checks,
         "norm": 1 + k + checks,
         "dot": 2 * k,
         "axpy": 3 * k - checks,
+        "mul": 1,
+        "div": 2 * k - checks,
     }
-    assert ledger.total == (k + checks) * n * n + (1 + k + checks + 2 * k + 3 * k - checks) * n
+    assert ledger.total == (
+        (k + checks) * n * n + (1 + k + checks + 2 * k + 3 * k - checks) * n + 1 + 2 * k - checks
+    )
 
 
 def test_callable_operator_owns_its_cost():
