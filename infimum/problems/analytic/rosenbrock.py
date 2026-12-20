@@ -22,7 +22,8 @@ class Rosenbrock(Problem):
     with Hessian condition number ≈ 2.5e3 at ``x*``.
 
     Declared costs (long operations, counted from the code below):
-    value 4, gradient 5, Hessian 4.
+    value 4, gradient 5, Hessian 4, Hessian–vector product 8 (the product
+    is formed from the four Hessian entries without building the matrix).
     """
 
     def __init__(self) -> None:
@@ -53,6 +54,13 @@ class Rosenbrock(Problem):
         h12 = -400.0 * x1  # 1
         return np.array([[1200.0 * (x1 * x1) - 400.0 * x2 + 2.0, h12], [h12, 200.0]])  # 3
 
+    def hvp(self, x: np.ndarray, v: np.ndarray) -> np.ndarray:
+        x1, x2 = x
+        v1, v2 = v
+        h11 = 1200.0 * (x1 * x1) - 400.0 * x2 + 2.0  # 3
+        h12 = -400.0 * x1  # 1
+        return np.array([h11 * v1 + h12 * v2, h12 * v1 + 200.0 * v2])  # 4
+
     def value_cost(self) -> int:
         return 4
 
@@ -61,3 +69,6 @@ class Rosenbrock(Problem):
 
     def hess_cost(self) -> int:
         return 4
+
+    def hvp_cost(self) -> int:
+        return 8
