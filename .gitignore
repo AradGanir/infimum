@@ -1,1 +1,27 @@
+# Personal notes
 notes/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Environments
+.venv/
+
+# Tool caches
+.pytest_cache/
+.hypothesis/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Benchmark output (generated, never committed)
+results/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
