@@ -44,3 +44,17 @@ class Sphere(Problem):
 
     def hess_cost(self):
         return 0
+
+
+class Broken(Sphere):
+    """Returns whatever ``out`` is set to from every oracle."""
+
+    def __init__(self, out, n=3):
+        super().__init__(n)
+        self.out = out
+
+    def value(self, x):
+        return self.out
+
+    def grad(self, x):
+        return self.out
