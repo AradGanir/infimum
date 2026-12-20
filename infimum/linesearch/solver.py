@@ -5,6 +5,7 @@ import numpy as np
 from infimum.core.history import History
 from infimum.core.state import State
 
+
 @dataclass
 class Result:
     x: np.ndarray
