@@ -55,23 +55,33 @@ def test_armijo_accepts_the_first_step_with_sufficient_decrease():
     assert ledger.long_ops["dot"] == 2
     assert ledger.long_ops["axpy"] == 2 * trials
     assert ledger.calls["oracle.value"] == 1 + trials
+    # Scalars: c1·α·slope (2 mul) per trial, α ← ρα (1 mul) per backtrack.
+    assert ledger.long_ops["mul"] == 3 * step.backtracks + 2
+    assert "div" not in ledger.long_ops
 
 
 def test_armijo_fails_on_an_ascent_direction_without_evaluating():
-    oracle, _ = setup(Rosenbrock())
+    oracle, ledger = setup(Rosenbrock())
     x, f, g, _ = state(oracle, np.array([-1.2, 1.0]))
-    step = Armijo()(oracle, x, f, g, g)
+    before = ledger.total
+    with ledger:
+        step = Armijo()(oracle, x, f, g, g)
     assert not step.ok and step.alpha == 0.0
     assert oracle.n_value == 1
+    assert ledger.total - before == 2  # the slope dot only, no scalar ops
+    assert "mul" not in ledger.long_ops
 
 
 def test_armijo_fails_after_max_backtracks():
-    oracle, _ = setup(Rosenbrock())
+    oracle, ledger = setup(Rosenbrock())
     x, f, g, d = state(oracle, np.array([-1.2, 1.0]))
-    step = Armijo(alpha0=1.0, max_backtracks=2)(oracle, x, f, g, d)
+    with ledger:
+        step = Armijo(alpha0=1.0, max_backtracks=2)(oracle, x, f, g, d)
     assert not step.ok and step.backtracks == 3 and step.alpha == 0.25
     np.testing.assert_array_equal(step.x, x)
     assert oracle.n_value == 1 + 3
+    # 3 trials × 2 mul for the test, 2 contractions (none after the last trial).
+    assert ledger.long_ops["mul"] == 3 * 2 + 2
 
 
 def test_armijo_rejects_a_non_finite_trial_and_backtracks():
@@ -107,6 +117,7 @@ def test_exact_step_minimizes_along_the_direction_on_a_quadratic():
     q = ConvexQuadratic(6, 20.0, seed=1)
     oracle, ledger = setup(q)
     x, f, g, d = state(oracle, np.ones(6))
+    before = ledger.total
     with ledger:
         step = ExactQuadratic()(oracle, x, f, g, d)
     assert step.ok and step.f is None
@@ -117,10 +128,15 @@ def test_exact_step_minimizes_along_the_direction_on_a_quadratic():
     assert abs(g_new @ d) <= 1e-12 * np.linalg.norm(g_new) * np.linalg.norm(d) * 20
     assert ExactQuadratic.requires == Capability.HESSIAN
     assert ledger.long_ops["matvec"] == 36 and ledger.long_ops["dot"] == 12
+    assert ledger.long_ops["div"] == 1 and "mul" not in ledger.long_ops
+    # matvec, 2 dot, div for α, axpy (the Hessian call of q costs 0).
+    assert ledger.total - before == 36 + 12 + 1 + 6
 
 
 def test_exact_step_fails_on_negative_curvature():
-    oracle, _ = setup(Rosenbrock())
+    oracle, ledger = setup(Rosenbrock())
     x, f, g, _ = state(oracle, np.array([0.0, 1.0]))
-    step = ExactQuadratic()(oracle, x, f, g, np.array([1.0, 0.0]))
+    with ledger:
+        step = ExactQuadratic()(oracle, x, f, g, np.array([1.0, 0.0]))
     assert not step.ok
+    assert "div" not in ledger.long_ops  # α is not formed when the search fails

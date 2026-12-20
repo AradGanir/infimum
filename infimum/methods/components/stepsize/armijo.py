@@ -47,8 +47,11 @@ class Armijo(StepSize):
     call is still counted); the search fails after ``max_backtracks``
     rejections, and immediately if ``d`` is not a descent direction.
 
-    Cost: one ``dot`` for the slope, then one ``axpy`` and one value call per
-    trial.
+    Cost: one ``dot`` for the slope, then per trial one ``axpy``, one value
+    call and two scalar ``mul`` (``c1·α·slope``), plus one ``mul`` per
+    contraction ``α ← rho α``. A search accepting after ``b`` backtracks costs
+    ``3b + 2`` ``mul``; a failure after ``max_backtracks = m`` costs
+    ``3m + 2``; an ascent direction costs only the ``dot``.
     """
 
     c1: float = 1e-4
@@ -89,8 +92,9 @@ class Armijo(StepSize):
                 f_trial = oracle.value(x_trial)
             except NonFiniteError:
                 f_trial = math.inf
-            if f_trial <= f + self.c1 * alpha * slope:
+            # Same association as c1·α·slope, so results match the uncounted form.
+            if f_trial <= f + ops.mul(ops.mul(self.c1, alpha), slope):
                 return Step(ok=True, alpha=alpha, x=x_trial, f=f_trial, backtracks=backtracks)
             if backtracks < self.max_backtracks:
-                alpha *= self.rho
+                alpha = float(ops.mul(alpha, self.rho))
         return Step(ok=False, alpha=alpha, x=x, backtracks=self.max_backtracks + 1)
