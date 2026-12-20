@@ -187,12 +187,38 @@ def test_cost_accounting_for_constant_step():
     r = run(GradientDescent(Constant(0.1)), q, tolerances=Tolerances(gtol=1e-6))
     value, grad = n * n + 2 * n + 1, n * n
     initial = value + grad + n  # f, ∇f, ‖∇f‖
-    per_iteration = n + value + grad + n  # axpy, f, ∇f, ‖∇f‖
+    per_iteration = n + value + grad + n + 1  # axpy, f, ∇f, ‖∇f‖, mul for α‖d‖
     expected = initial + per_iteration * np.arange(r.n_iter + 1)
     np.testing.assert_array_equal(r.trace["cost_total"], expected)
     np.testing.assert_array_equal(r.trace["n_value"], np.arange(r.n_iter + 1) + 1)
     np.testing.assert_array_equal(r.trace["n_grad"], np.arange(r.n_iter + 1) + 1)
     assert not r.trace["n_hess"].any()
+
+
+@pytest.mark.parametrize(
+    "step, scalar_ops",
+    [
+        # step_norm = α‖g‖ is one mul; Armijo adds 3b + 2 mul; exact adds one div.
+        (Constant(0.1), lambda b: {"mul": 1}),
+        (Armijo(), lambda b: {"mul": 1 + 3 * b + 2}),
+        (ExactQuadratic(), lambda b: {"mul": 1, "div": 1}),
+    ],
+    ids=["constant", "armijo", "exact"],
+)
+def test_scalar_operations_are_counted_exactly(step, scalar_ops):
+    from infimum.core import Context
+
+    q = ConvexQuadratic(6, 50.0, seed=3)
+    ctx = Context.create(q, tolerances=Tolerances(gtol=1e-8, max_iter=40))
+    with ctx:
+        r = GradientDescent(step).run(ctx.oracle, q.x0.copy(), ctx)
+    backtracks = np.nan_to_num(r.trace["backtracks"][1:]).astype(int)
+    expected = {"mul": 0, "div": 0}
+    for b in backtracks:
+        for op, count in scalar_ops(int(b)).items():
+            expected[op] += count
+    got = {op: ctx.ledger.long_ops.get(op, 0) for op in ("mul", "div")}
+    assert r.n_iter > 0 and got == expected
 
 
 def test_line_search_failure_is_reported():

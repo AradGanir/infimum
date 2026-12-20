@@ -2,5 +2,14 @@
 
 from infimum.methods._base import REGISTRY, Hyperparameter, Method, MethodInfo, register
 from infimum.methods.firstorder.gradient_descent import GradientDescent
+from infimum.methods.linesearch import LineSearchDescent
 
-__all__ = ["REGISTRY", "GradientDescent", "Hyperparameter", "Method", "MethodInfo", "register"]
+__all__ = [
+    "REGISTRY",
+    "GradientDescent",
+    "Hyperparameter",
+    "LineSearchDescent",
+    "Method",
+    "MethodInfo",
+    "register",
+]

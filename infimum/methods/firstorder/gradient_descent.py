@@ -1,5 +1,8 @@
 """Gradient descent (steepest descent) with a pluggable step-size rule.
 
+A named preset of the shared line-search loop (D8):
+``GradientDescent(step) = LineSearchDescent(SteepestDescent(), step)``.
+
 Name and summary:
     Gradient descent. Steps along the negative gradient, the direction of
     steepest descent in the Euclidean norm, with a step length chosen by a
@@ -51,26 +54,32 @@ Deviations from the reference:
       charged like any other.
     * Stopping is decided by the benchmark (``ctx.should_stop``), not by
       the method.
+    * The loop is :class:`~infimum.methods.linesearch.LineSearchDescent`;
+      see its module for the shared deviations.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import ClassVar
 
-import numpy as np
-
-from infimum import ops
-from infimum.core import Capability, Context, Oracle, Result, Status
-from infimum.methods._base import Hyperparameter, Method, MethodInfo, register
+from infimum.core import Capability
+from infimum.methods._base import Hyperparameter, MethodInfo, register
+from infimum.methods.components.direction import Direction, SteepestDescent
 from infimum.methods.components.stepsize import Armijo, StepSize
+from infimum.methods.linesearch import LineSearchDescent
 
 __all__ = ["GradientDescent"]
 
 
 @register
 @dataclass(frozen=True)
-class GradientDescent(Method):
+class GradientDescent(LineSearchDescent):
     """Gradient descent ``x_{k+1} = x_k − α_k ∇f(x_k)``.
+
+    The direction is fixed to :class:`SteepestDescent`; only the step rule
+    is a hyperparameter, so ``GradientDescent(Armijo())`` and
+    ``GradientDescent(step=Constant(0.1))`` work as before the port.
 
     Trace columns: the standard ones plus ``backtracks`` (rejected trial
     steps per iteration, NaN at row 0). ``x`` is stored when ``n ≤ 10``.
@@ -79,7 +88,10 @@ class GradientDescent(Method):
         step: Step-size rule (see module docstring).
     """
 
+    direction: Direction = field(default=SteepestDescent(), init=False)
     step: StepSize = Armijo()
+
+    abbreviation: ClassVar[str | None] = "GD"
 
     info = MethodInfo(
         name="Gradient descent",
@@ -94,47 +106,3 @@ class GradientDescent(Method):
             ),
         ),
     )
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.step, StepSize):
-            raise TypeError(f"step must be a StepSize, got {type(self.step).__name__}")
-
-    @property
-    def required_capabilities(self) -> Capability:
-        return self.info.requires | self.step.requires
-
-    @property
-    def display_name(self) -> str:
-        return f"GD ({self.step.label})"
-
-    def run(self, oracle: Oracle, x0: np.ndarray, ctx: Context) -> Result:
-        x = x0
-        f = oracle.value(x)
-        g = oracle.grad(x)
-        grad_norm = float(ops.norm(g))
-        ctx.log(k=0, f=f, grad_norm=grad_norm, x=x)
-        k = 0
-        while True:
-            status = ctx.should_stop(k=k, f=f, grad_norm=grad_norm)
-            if status is not None:
-                return ctx.finish(x=x, f=f, status=status)
-            d = -g
-            step = self.step(oracle, x, f, g, d)
-            if not step.ok:
-                return ctx.finish(x=x, f=f, status=Status.LINESEARCH_FAILED)
-            # ‖x_new − x‖ = α‖d‖ = α‖g‖: no extra norm needed.
-            step_norm = step.alpha * grad_norm
-            x = step.x
-            f = oracle.value(x) if step.f is None else step.f
-            g = oracle.grad(x)
-            grad_norm = float(ops.norm(g))
-            k += 1
-            ctx.log(
-                k=k,
-                f=f,
-                grad_norm=grad_norm,
-                step_norm=step_norm,
-                alpha=step.alpha,
-                x=x,
-                backtracks=step.backtracks,
-            )
