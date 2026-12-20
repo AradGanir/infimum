@@ -261,6 +261,7 @@ def test_x0_at_solution_returns_immediately():
     assert res.status is CGStatus.CONVERGED
     assert res.iterations == 0
     np.testing.assert_array_equal(res.x, x_star)
+    assert not np.shares_memory(res.x, x_star)
 
 
 # --- property-based -------------------------------------------------------------------
@@ -350,6 +351,53 @@ def test_hilbert_matrix_never_claims_false_convergence():
         assert np.linalg.norm(res.x - x_star) <= forward_error_bound(
             H, res.x, x_star, b, res.residual_norm
         )
+
+
+def test_reported_residual_is_true_residual_after_drift():
+    """Run past convergence with rtol = 0: the recursive residual keeps shrinking
+    geometrically while the true residual stagnates at the attainable accuracy, about
+    n eps ||A|| ||x||. The reported residual must be the true one."""
+    n = 30
+    A = spd_with_condition(n, 100.0, seed=3)
+    b = np.random.default_rng(0).standard_normal(n)
+    res = cg(A, b, rtol=0.0, max_iter=100)
+    assert res.status is CGStatus.MAX_ITER
+    assert res.residual_history[-1] < 1e-10 * res.residual_norm  # the drift is real
+    assert_honest_result(res, A, b, rtol=0.0)
+
+
+def test_residual_replacement_recovers_from_drift():
+    """Make the recursive residual drift deterministically: the operator is wrong by a
+    relative 1e-6 on its first application only, so r_k - (b - A x_k) stays at about
+    1e-6 ||b|| while r_k itself goes to zero. The solver must notice at the convergence
+    check, continue from the true residual, and converge on the true residual."""
+    n = 20
+    A = spd_with_condition(n, 10.0, seed=27)
+    b = np.random.default_rng(28).standard_normal(n)
+    delta = 1e-6 * np.random.default_rng(29).standard_normal(n)
+    calls = []
+
+    def first_call_wrong(v):
+        calls.append(1)
+        out = A @ v
+        return out + delta * np.linalg.norm(out) if len(calls) == 1 else out
+
+    rtol = 1e-12
+    res = cg(first_call_wrong, b, rtol=rtol)
+    assert res.status is CGStatus.CONVERGED
+    assert_honest_result(res, A, b, rtol=rtol)
+    true_residual_checks = len(calls) - res.iterations
+    assert true_residual_checks >= 2  # at least one check failed and was recovered from
+
+
+def test_overflowing_step_reports_status_and_keeps_last_iterate():
+    # alpha = r^T r / p^T A p = 1e20 / 1e-280 = 1e300, so alpha p = 1e310 overflows;
+    # the true solution 1e310 is not representable.
+    res = cg(np.array([[1e-300]]), np.array([1e10]), rtol=0.0)
+    assert res.status is CGStatus.NON_FINITE
+    assert res.iterations == 0
+    np.testing.assert_array_equal(res.x, [0.0])
+    assert res.residual_norm == 1e10
 
 
 def test_indefinite_reports_curvature_at_first_step():
