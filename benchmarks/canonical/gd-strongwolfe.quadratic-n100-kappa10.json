@@ -1,0 +1,34 @@
+{
+  "entry": "gd-strongwolfe.quadratic-n100-kappa10",
+  "method": "GD (strong Wolfe)",
+  "method_config": {
+    "type": "GradientDescent",
+    "step": {
+      "type": "StrongWolfe",
+      "c1": 0.0001,
+      "c2": 0.9,
+      "alpha_init": 1.0,
+      "alpha_max": 10000000000.0,
+      "max_iter": 50
+    }
+  },
+  "problem": "quadratic/n100-kappa10-seed0",
+  "x0": "standard",
+  "protocol": {
+    "gtol": 1e-06,
+    "max_iter": 50000,
+    "max_calls": 200000,
+    "seed": 0
+  },
+  "status": "CONVERGED",
+  "n_iter": 74,
+  "f_star": -177.685,
+  "f0": 0.0,
+  "grad_norm0": 44.3617,
+  "f_gap": 2.27374e-13,
+  "grad_norm": 9.61718e-07,
+  "cost_total": 3795411,
+  "n_value": 149,
+  "n_grad": 223,
+  "n_hess": 0
+}
