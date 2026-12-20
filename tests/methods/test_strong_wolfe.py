@@ -1,4 +1,6 @@
+import dataclasses
 import math
+from dataclasses import dataclass
 
 import numpy as np
 import pytest
@@ -321,3 +323,26 @@ def test_gradient_descent_converges_on_rosenbrock():
     # Near x*, ‖x − x*‖ ≲ ‖∇f‖/λ_min(∇²f(x*)) with λ_min ≈ 0.4.
     assert np.linalg.norm(r.x - p.x_star) <= 1e-3
     assert r.f - p.f_star <= 1e-7
+
+
+@dataclass(frozen=True)
+class GradientDroppingStrongWolfe(StrongWolfe):
+    """StrongWolfe without ``Step.g``, as before the rule returned it."""
+
+    def __call__(self, oracle, x, f, g, d):
+        return dataclasses.replace(super().__call__(oracle, x, f, g, d), g=None)
+
+
+def test_returned_gradient_saves_one_grad_call_per_iteration():
+    p = Rosenbrock()
+    tol = Tolerances(max_iter=30)
+    reuse = run(GradientDescent(StrongWolfe()), p, tolerances=tol, store_x=True)
+    plain = run(GradientDescent(GradientDroppingStrongWolfe()), p, tolerances=tol, store_x=True)
+    assert reuse.n_iter == plain.n_iter == 30
+    for name in ("x", "f", "grad_norm", "alpha", "step_norm", "n_value"):
+        np.testing.assert_array_equal(reuse.trace[name], plain.trace[name], err_msg=name)
+    k = reuse.trace["k"]
+    np.testing.assert_array_equal(reuse.trace["n_grad"], plain.trace["n_grad"] - k)
+    np.testing.assert_array_equal(
+        reuse.trace["cost_total"], plain.trace["cost_total"] - k * p.grad_cost()
+    )
