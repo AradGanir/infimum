@@ -289,6 +289,95 @@ def test_convergence_panels_mixed_y_does_not_share():
     assert axes[1].get_ylabel() == r"$\|\nabla f(x_k)\|$"
 
 
+def _extent(artist, renderer):
+    return artist.get_window_extent(renderer)
+
+
+def test_convergence_panels_title_does_not_overlap_legend_or_axes():
+    names = ["GD", "Newton", "BFGS", "Nelder-Mead"]
+    rs = [FakeResult(m, make_trace((0.9 - 0.1 * i) ** np.arange(30))) for i, m in enumerate(names)]
+    fig, axes = convergence_panels(rs, palette=palette_for(*names), title="Rosenbrock, n = 2")
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    (legend,) = fig.legends
+    title = legend.get_title()
+    assert title.get_text() == "Rosenbrock, n = 2"
+    title_box = _extent(title, renderer)
+    entries = [_extent(t, renderer) for t in legend.get_texts()]
+    entries += [_extent(h, renderer) for h in legend.legend_handles]
+    axes_top = max(_extent(ax, renderer).y1 for ax in axes)
+    # The title sits above every legend entry, the legend above the axes, and all of
+    # it inside the figure.
+    assert all(title_box.y0 >= e.y1 for e in entries)
+    assert _extent(legend, renderer).y0 >= axes_top
+    assert title_box.y1 <= fig.bbox.y1
+    assert title.get_fontsize() == pytest.approx(plt.rcParams["figure.titlesize"])
+
+
+def test_convergence_panels_without_title_has_no_legend_title():
+    rs = [FakeResult("GD", make_trace(0.9 ** np.arange(10)))]
+    fig, _ = convergence_panels(rs, palette=palette_for("GD"))
+    (legend,) = fig.legends
+    assert legend.get_title().get_text() == ""
+
+
+def _spiral_path(k):
+    """A path whose iterates crawl: most of the k points sit near the end."""
+    t = 1.0 - (1.0 - np.linspace(0.0, 1.0, k)) ** 6
+    return np.column_stack([-1.2 + 2.2 * t, 1.0 - 1.5 * t * (1.0 - t)])
+
+
+def test_contour_long_path_draws_line_with_few_evenly_spaced_markers():
+    k = 30_000
+    trace = make_trace(np.linspace(5.0, 0.0, k))
+    trace["x"] = _spiral_path(k)
+    r = FakeResult("GD", trace, x_star=np.array([1.0, 1.0]))
+    xlim, ylim = (-1.5, 1.5), (-0.5, 1.5)
+    ax = contour_path(rosenbrock, [r], xlim, ylim, vectorized=True, palette=palette_for("GD"))
+    (path,) = lines_with_label(ax, "GD")
+    # The line goes through every iterate and is visible.
+    assert path.get_xdata().size == k
+    assert path.get_linestyle() == "-"
+    assert path.get_linewidth() >= 1.0
+    assert path.get_linewidth() >= 0.3 * path.get_markersize()
+    # Only a few interior markers, roughly evenly spaced along the drawn path.
+    idx = np.asarray(path.get_markevery())
+    assert 20 <= idx.size <= 40
+    assert np.all((idx > 0) & (idx < k - 1))
+    xy = (r.trace["x"] - [xlim[0], ylim[0]]) / [xlim[1] - xlim[0], ylim[1] - ylim[0]]
+    arc = np.concatenate(([0.0], np.cumsum(np.linalg.norm(np.diff(xy, axis=0), axis=1))))
+    gaps = np.diff(arc[np.concatenate(([0], idx, [k - 1]))])
+    assert gaps.max() <= 1.5 * gaps.min()
+    # Start and end are still marked separately.
+    markers = {ln.get_marker() for ln in ax.get_lines()}
+    assert {"s", "o", "*"} <= markers
+    ax.figure.canvas.draw()
+
+
+def test_contour_short_path_marks_every_interior_iterate():
+    r = FakeResult("GD", make_trace(np.linspace(5, 0, 6), with_x=True))
+    ax = contour_path(
+        rosenbrock, [r], (-1.5, 1.5), (-0.5, 1.5), vectorized=True, palette=palette_for("GD")
+    )
+    (path,) = lines_with_label(ax, "GD")
+    assert list(path.get_markevery()) == [1, 2, 3, 4]
+
+
+def test_contour_stationary_path_has_no_interior_markers():
+    trace = make_trace(np.ones(50))
+    trace["x"] = np.tile([0.5, 0.5], (50, 1))
+    ax = contour_path(
+        rosenbrock,
+        [FakeResult("GD", trace)],
+        (-1.5, 1.5),
+        (-0.5, 1.5),
+        vectorized=True,
+        palette=palette_for("GD"),
+    )
+    (path,) = lines_with_label(ax, "GD")
+    assert list(path.get_markevery()) == []
+
+
 def test_figures_render_and_save_without_warnings(tmp_path):
     p = palette_for("GD", "Newton")
     rs = [FakeResult("GD", make_trace(0.9 ** np.arange(40), with_x=True),
