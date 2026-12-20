@@ -30,7 +30,7 @@ def test_converges_on_a_well_conditioned_quadratic(step):
 
 @pytest.mark.parametrize("kappa", [10.0, 100.0])
 def test_exact_line_search_contracts_at_the_theoretical_rate(kappa):
-    # [NW06] Thm 3.3: f_{k+1} − f* ≤ ((κ−1)/(κ+1))² (f_k − f*).
+    # [nocedal2006] Thm 3.3: f_{k+1} − f* ≤ ((κ−1)/(κ+1))² (f_k − f*).
     q = ConvexQuadratic(30, kappa, seed=1)
     r = run(GradientDescent(ExactQuadratic()), q, tolerances=Tolerances(gtol=1e-9, max_iter=10_000))
     assert r.status is Status.CONVERGED

@@ -27,7 +27,7 @@ class Hyperparameter:
     Attributes:
         name: Field name on the method's dataclass.
         meaning: What it controls, in one line.
-        source: Where the default comes from (e.g. ``"NW06 p. 33"``).
+        source: Where the default comes from (e.g. ``"nocedal2006 p. 33"``).
         range: Sensible tuning range ``(low, high)``, or ``None``.
     """
 

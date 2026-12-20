@@ -7,7 +7,7 @@ Name and summary:
     quadratics).
 
 Reference:
-    [Cauchy1847] for the method. [NW06] Nocedal & Wright, Numerical
+    [Cauchy1847] for the method. [nocedal2006] Nocedal & Wright, Numerical
     Optimization, 2nd ed., 2006: §2.2 (steepest descent direction), §3.1 and
     Algorithm 3.1 (backtracking line search), §3.3 and Theorem 3.3 (rate of
     convergence).
@@ -30,7 +30,7 @@ Algorithm (variable names as in the code)::
         g ← ∇f(x)
 
 Hyperparameters:
-    step: Step-size rule. Default ``Armijo()`` with the [NW06] constants
+    step: Step-size rule. Default ``Armijo()`` with the [nocedal2006] constants
         (c1 = 1e-4, rho = 0.5, alpha0 = 1); see
         :class:`~infimum.methods.components.stepsize.Armijo`.
 
@@ -38,10 +38,10 @@ Convergence claims:
     * Strongly convex quadratic ``f(x) = ½xᵀAx − bᵀx`` with eigenvalues
       ``0 < λ₁ ≤ … ≤ λₙ`` and ``κ = λₙ/λ₁``, exact line search: linear
       convergence, ``f(x_{k+1}) − f* ≤ ((κ−1)/(κ+1))² (f(x_k) − f*)``
-      ([NW06] Theorem 3.3, eq. (3.29)).
+      ([nocedal2006] Theorem 3.3, eq. (3.29)).
     * With a step length satisfying the Wolfe (or, with backtracking, the
       Armijo) conditions and ``∇f`` Lipschitz on a level set bounded below,
-      ``‖∇f(x_k)‖ → 0`` ([NW06] Theorem 3.2 and §3.1); the rate can be
+      ``‖∇f(x_k)‖ → 0`` ([nocedal2006] Theorem 3.2 and §3.1); the rate can be
       linear with a constant close to 1 when κ is large.
 
 Deviations from the reference:
@@ -90,7 +90,7 @@ class GradientDescent(Method):
             Hyperparameter(
                 name="step",
                 meaning="step-size rule",
-                source="Armijo backtracking with the NW06 §3.1 constants",
+                source="Armijo backtracking with the nocedal2006 §3.1 constants",
             ),
         ),
     )

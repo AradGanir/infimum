@@ -1,6 +1,6 @@
 """Backtracking line search with the Armijo sufficient-decrease condition.
 
-Reference: [NW06] Nocedal & Wright, Numerical Optimization, 2nd ed., 2006,
+Reference: [nocedal2006] Nocedal & Wright, Numerical Optimization, 2nd ed., 2006,
 Algorithm 3.1 (backtracking line search) and condition (3.4); [Armijo66].
 """
 
@@ -20,7 +20,7 @@ __all__ = ["Armijo"]
 
 @dataclass(frozen=True)
 class Armijo(StepSize):
-    """Backtracking until ``f(x + α d) ≤ f(x) + c1 α ∇f(x)ᵀd`` ([NW06] Alg. 3.1).
+    """Backtracking until ``f(x + α d) ≤ f(x) + c1 α ∇f(x)ᵀd`` ([nocedal2006] Alg. 3.1).
 
     Pseudocode::
 
@@ -34,15 +34,15 @@ class Armijo(StepSize):
 
     Hyperparameters:
         c1: Sufficient-decrease constant in (0, 1). Default 1e-4, the value
-            suggested in [NW06] §3.1 ("say c1 = 10⁻⁴").
+            suggested in [nocedal2006] §3.1 ("say c1 = 10⁻⁴").
         rho: Contraction factor in (0, 1). Default 0.5 (common practice;
-            [NW06] Alg. 3.1 leaves it free).
+            [nocedal2006] Alg. 3.1 leaves it free).
         alpha0: Initial trial step. Default 1, the natural step for Newton
-            and quasi-Newton directions ([NW06] §3.1).
+            and quasi-Newton directions ([nocedal2006] §3.1).
         max_backtracks: Rejected trials allowed before failing. Default 50,
             so the smallest trial is ``rho⁵⁰ alpha0`` (≈ 9e-16 for the defaults).
 
-    Deviations from [NW06]: a trial point where the oracle reports a
+    Deviations from [nocedal2006]: a trial point where the oracle reports a
     non-finite value is rejected like one with insufficient decrease (the
     call is still counted); the search fails after ``max_backtracks``
     rejections, and immediately if ``d`` is not a descent direction.

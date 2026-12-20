@@ -1,6 +1,6 @@
 """Exact line search for quadratic objectives.
 
-Reference: [NW06] Nocedal & Wright, Numerical Optimization, 2nd ed., 2006,
+Reference: [nocedal2006] Nocedal & Wright, Numerical Optimization, 2nd ed., 2006,
 §3.3, equation (3.25).
 """
 
@@ -22,7 +22,7 @@ __all__ = ["ExactQuadratic"]
 class ExactQuadratic(StepSize):
     """Minimizer of ``α ↦ f(x + α d)`` for quadratic ``f``: ``α = −gᵀd / dᵀHd``.
 
-    Exact for ``f(x) = ½xᵀAx − bᵀx`` (then ``H = A``, [NW06] (3.25)). For
+    Exact for ``f(x) = ½xᵀAx − bᵀx`` (then ``H = A``, [nocedal2006] (3.25)). For
     other objectives it minimizes the local quadratic model along ``d``, which
     need not decrease ``f``; it is meant for theory tests on quadratics.
 
