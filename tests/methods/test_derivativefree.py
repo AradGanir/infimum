@@ -413,3 +413,19 @@ def test_compass_exact_costs():
         # step_norm is the nominal step on success, 0 otherwise.
         delta_before = trace["delta"][:-1]
         np.testing.assert_array_equal(trace["step_norm"][1:], np.where(success, delta_before, 0.0))
+
+
+@pytest.mark.parametrize("method", METHODS, ids=lambda m: repr(m))
+def test_per_row_callback_sees_every_logged_row(method):
+    # D9 live runs: the context's callback fires once per trace row, in order.
+    problem = Rosenbrock()
+    rows = []
+    ctx = Context.create(problem, tolerances=Tolerances(max_iter=30), on_row=rows.append)
+    with ctx:
+        result = method.run(ctx.oracle, np.array(problem.x0), ctx)
+    trace = result.trace
+    assert len(rows) == len(trace["k"]) == result.n_iter + 1
+    assert [row["k"] for row in rows] == trace["k"].tolist()
+    assert [row["f"] for row in rows] == trace["f"].tolist()
+    assert [row["cost_total"] for row in rows] == trace["cost_total"].tolist()
+    np.testing.assert_array_equal(np.array([row["x"] for row in rows]), trace["x"])
