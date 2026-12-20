@@ -23,6 +23,9 @@ class Step:
         alpha: The step length (the last one tried if ``ok`` is false).
         x: The new point ``x + alpha * d``.
         f: ``f(x)`` at the new point if the rule evaluated it, else ``None``.
+        g: ``∇f(x)`` at the new point if the rule evaluated it, else ``None``
+            (e.g. a Wolfe search that already has the gradient at the
+            accepted point, so the caller need not pay for it again).
         backtracks: Number of rejected trial steps.
     """
 
@@ -31,6 +34,7 @@ class Step:
     x: np.ndarray
     f: float | None = None
     backtracks: int = 0
+    g: np.ndarray | None = None
 
 
 class StepSize:

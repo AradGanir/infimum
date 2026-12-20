@@ -29,8 +29,9 @@ class ExactQuadratic(StepSize):
     The search fails if ``d`` is not a descent direction or the curvature
     ``dᵀHd`` is not positive.
 
-    Cost: one Hessian call, one ``matvec`` (n²) and two ``dot`` (2n), plus the
-    ``axpy`` (n) forming the new point.
+    Cost: one Hessian call, one ``matvec`` (n²) and two ``dot`` (2n), then, if
+    the search succeeds, one scalar ``div`` for ``α`` and the ``axpy`` (n)
+    forming the new point.
     """
 
     requires: ClassVar[Capability] = Capability.HESSIAN
@@ -46,5 +47,5 @@ class ExactQuadratic(StepSize):
         curvature = float(ops.dot(d, ops.matvec(oracle.hess(x), d)))
         if not (slope < 0 and curvature > 0):
             return Step(ok=False, alpha=0.0, x=x)
-        alpha = -slope / curvature
+        alpha = float(ops.div(-slope, curvature))
         return Step(ok=True, alpha=alpha, x=ops.axpy(alpha, d, x))
