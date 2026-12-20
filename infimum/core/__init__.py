@@ -1,9 +1,4 @@
-"""Framework contracts: problems, oracles, contexts, results and the runner.
-
-The legacy modules ``objective``, ``history``, ``state`` and ``stopping`` in
-this package are still used by legacy code and tests; they are not part of
-these contracts.
-"""
+"""Framework contracts: problems, oracles, contexts, results and the runner."""
 
 from infimum.core.capability import Capability
 from infimum.core.context import Context, Tolerances
