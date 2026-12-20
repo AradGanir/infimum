@@ -39,7 +39,8 @@ def test_newton_armijo_decreases_f_every_iteration():
 
 def test_steepest_descent_regression():
     # matches the original prototype: k = 14378, f = 6.05109235e-13
-    solver = LineSearchSolver(SteepestDescent(), Armijo(1e-4), StoppingRule(gtol=1e-6, maxits=50000))
+    stop = StoppingRule(gtol=1e-6, maxits=50000)
+    solver = LineSearchSolver(SteepestDescent(), Armijo(1e-4), stop)
     result = solver.solve(rosenbrock(), X0)
 
     assert result.status == "gtol"

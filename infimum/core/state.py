@@ -3,6 +3,7 @@ from typing import Optional
 
 import numpy as np
 
+
 @dataclass
 class State:
     k: int  # iteration number

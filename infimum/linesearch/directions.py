@@ -1,8 +1,10 @@
 import numpy as np
 
+
 class Direction:
     needs_hessian = False
-    def __call__(self, obj, state) -> np.ndarray: # SteepestDescent, Newton, ModifiedNewton, BFGS, CG
+    # SteepestDescent, Newton, ModifiedNewton, BFGS, CG
+    def __call__(self, obj, state) -> np.ndarray:
         raise NotImplementedError
     def update(self, old, new): #quasi-Newton needs s_k, y_k
         pass

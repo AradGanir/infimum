@@ -1,16 +1,15 @@
 """
-Implements the functions and the starting conditions, as well as solves, the functions in the Moré, Garbow & Hillstrom Paper
+Implements the functions and the starting conditions, as well as solves, the functions
+in the Moré, Garbow & Hillstrom Paper
 """
 import numpy as np
 
-from infimum.core.objective import Objective
-from infimum.linesearch.directions import Direction, Newton
-from infimum.linesearch.stepsize import StepSize, Armijo, Constant
-from infimum.core.stopping import StoppingRule
-from infimum.linesearch.solver import LineSearchSolver
 from infimum.core.history import History
-
-from infimum.core.objective import check_derivatives_random
+from infimum.core.objective import Objective, check_derivatives_random
+from infimum.core.stopping import StoppingRule
+from infimum.linesearch.directions import Direction, Newton
+from infimum.linesearch.solver import LineSearchSolver
+from infimum.linesearch.stepsize import Constant, StepSize
 
 #from infimum.functions.rosenbrock import rosenbrock
 
@@ -49,7 +48,9 @@ def powell_badly_scaled():
 
 
 
-def solve_function(func: Objective, direction: Direction, stepsize: StepSize, stop: StoppingRule, x0, xhat):
+def solve_function(
+    func: Objective, direction: Direction, stepsize: StepSize, stop: StoppingRule, x0, xhat
+):
     solver = LineSearchSolver(direction, stepsize, stop)
     result = solver.solve(func, x0, history=History(xhat=xhat, verbose=True, print_every=1))
     print(result.status, result.nit, result.f, result.x)

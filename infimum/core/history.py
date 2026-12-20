@@ -1,7 +1,10 @@
 import numpy as np
 
+
 class History:
-    def __init__(self, store_x = False, xhat=None, verbose=False, print_every=10, store_states=False):
+    def __init__(
+        self, store_x=False, xhat=None, verbose=False, print_every=10, store_states=False
+    ):
         self._store_x = store_x
         self._store_states = store_states
         self._xhat = None if xhat is None else np.asarray(xhat, dtype=np.float64)

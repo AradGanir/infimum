@@ -2,6 +2,7 @@ import numpy as np
 
 from infimum.core.objective import Objective
 
+
 def quadratic(A, b=None):
     """ f(x) = 1/2 x^T A x - b^T"""
 
@@ -25,7 +26,7 @@ def quadratic(A, b=None):
 def spd_matrix(n, cond, rotate=True, seed = 0):
     """ Generates a symmetric positive definite matrix with eigenvalues spread from 1 to cond
     Guarantees a positive definite matrix BECAUSE
-    
+
     - Positive Eigenvalues
     - Diagonalizable
 
