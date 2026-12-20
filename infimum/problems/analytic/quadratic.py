@@ -25,7 +25,8 @@ class ConvexQuadratic(Problem):
 
     Declared costs (long operations): value ``n² + 2n + 1`` (one matvec,
     two dots, one halving), gradient ``n²`` (one matvec), Hessian 0 (the
-    stored matrix is returned).
+    stored matrix is returned), Hessian–vector product ``n²`` (one matvec
+    with the stored ``A``).
 
     Args:
         n: Dimension (``n ≥ 2`` unless ``kappa == 1``).
@@ -75,6 +76,9 @@ class ConvexQuadratic(Problem):
     def hess(self, x: np.ndarray) -> np.ndarray:
         return self.A
 
+    def hvp(self, x: np.ndarray, v: np.ndarray) -> np.ndarray:
+        return self.A @ v
+
     def value_cost(self) -> int:
         return self.n * self.n + 2 * self.n + 1
 
@@ -83,3 +87,6 @@ class ConvexQuadratic(Problem):
 
     def hess_cost(self) -> int:
         return 0
+
+    def hvp_cost(self) -> int:
+        return self.n * self.n

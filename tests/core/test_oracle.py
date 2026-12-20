@@ -151,3 +151,62 @@ def test_inputs_are_never_mutated_and_outputs_are_fresh():
     g[:] = 0.0
     np.testing.assert_array_equal(x, [1.0, 2.0, 3.0])
     np.testing.assert_array_equal(problem.seen[-1], [1.0, 2.0, 3.0])
+
+
+# -- Hessian–vector products (D12) ---------------------------------------------
+
+
+def test_hvp_is_counted_apart_and_charged_its_declared_cost():
+    oracle, ledger = make()
+    v = np.array([1.0, -2.0, 0.5])
+    np.testing.assert_array_equal(oracle.hvp(np.ones(3), v), v)
+    oracle.hvp(np.ones(3), v)
+    assert (oracle.n_hvp, oracle.n_hess, oracle.n_calls) == (2, 0, 2)
+    # Sphere's default product: hess_cost() + n² = 0 + 9 per call.
+    assert dict(ledger.long_ops) == {"oracle.hvp": 18}
+    assert dict(ledger.calls) == {"oracle.hvp": 2}
+
+
+def test_hvp_counts_against_the_call_budget():
+    oracle, _ = make(max_calls=1)
+    oracle.hvp(np.ones(3), np.ones(3))
+    with pytest.raises(BudgetExhausted):
+        oracle.hvp(np.ones(3), np.ones(3))
+
+
+@pytest.mark.parametrize(
+    "v, error",
+    [
+        (np.ones(2), ValueError),
+        (np.ones((3, 1)), ValueError),
+        (np.array([1.0, np.nan, 0.0]), NonFiniteError),
+        (np.ones(3, dtype=complex), TypeError),
+    ],
+)
+def test_hvp_direction_is_validated_before_evaluating(v, error):
+    oracle, ledger = make()
+    with pytest.raises(error):
+        oracle.hvp(np.ones(3), v)
+    assert oracle.n_calls == 0 and ledger.total == 0
+
+
+def test_hvp_needs_the_capability():
+    oracle, _ = make(Sphere(3, hessian=False))
+    with pytest.raises(MissingCapability):
+        oracle.hvp(np.ones(3), np.ones(3))
+
+
+def test_hvp_inputs_are_read_only_copies():
+    seen = []
+
+    class Spy(Sphere):
+        def hvp(self, x, v):
+            seen.append(v)
+            return v.copy()
+
+    oracle, _ = make(Spy(3))
+    v = np.array([1.0, 2.0, 3.0])
+    out = oracle.hvp(np.ones(3), v)
+    assert seen[-1] is not v and not seen[-1].flags.writeable
+    out[:] = 0.0
+    np.testing.assert_array_equal(v, [1.0, 2.0, 3.0])

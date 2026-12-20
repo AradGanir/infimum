@@ -7,7 +7,7 @@ import sys
 import pytest
 from matplotlib.colors import to_rgb
 
-from infimum.report import MARKERS, PALETTE, Palette, method_style
+from infimum.report import MARKERS, PALETTE, MethodStyle, Palette, method_style
 
 NAMES = ["Gradient descent", "Newton", "BFGS", "L-BFGS", "Nelder-Mead", "x" * 300, "ñéwton"]
 
@@ -117,3 +117,32 @@ def test_first_colors_are_visible_on_white():
     # Yellow (#F0E442) is kept last: it is too light for lines on a white background.
     for color in PALETTE[:7]:
         assert _relative_luminance(color) < 0.5
+
+
+def test_from_order_follows_the_given_order_without_collisions():
+    order = [f"method {i}" for i in range(20)]
+    p = Palette.from_order(order)
+    assert p.order == tuple(order)
+    styles = [p.style(n) for n in order]
+    assert len(set(styles)) == len(order)
+    assert len({s.color for s in styles[:8]}) == 8
+    assert styles[0] == MethodStyle(PALETTE[0].lower(), MARKERS[0])
+
+
+def test_from_order_is_deterministic_and_ignores_repeats():
+    a = Palette.from_order(["B", "A", "B", "C"])
+    b = Palette.from_order(["B", "A", "C"])
+    assert a.order == b.order == ("B", "A", "C")
+    assert [a.style(n) for n in "BAC"] == [b.style(n) for n in "BAC"]
+    # Slots depend on position, not on the name: hash collisions cannot happen.
+    c = Palette.from_order(["X", "Y", "Z"])
+    assert [c.style(n) for n in "XYZ"] == [a.style(n) for n in "BAC"]
+
+
+def test_from_order_accepts_custom_colors_and_markers():
+    p = Palette.from_order(["A", "B", "C"], colors=["red", "blue"], markers=["o", "s"])
+    assert [p.style(n) for n in "ABC"] == [
+        MethodStyle("#ff0000", "o"),
+        MethodStyle("#0000ff", "s"),
+        MethodStyle("#ff0000", "s"),
+    ]

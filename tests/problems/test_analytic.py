@@ -4,7 +4,7 @@ import pytest
 from infimum.core import Capability
 from infimum.problems import ConvexQuadratic, Rosenbrock
 
-from ..taylor import gradient_slope, hessian_slope
+from ..taylor import gradient_slope, hessian_slope, remainder_slope
 
 EPS = np.finfo(float).eps
 PROBLEMS = [Rosenbrock(), ConvexQuadratic(5, 10.0, seed=1), ConvexQuadratic(8, 1e3, seed=2)]
@@ -62,7 +62,9 @@ def test_rosenbrock_matches_mgh():
     np.testing.assert_array_equal(p.grad(p.x_star), [0.0, 0.0])
     # more1981: f(x0) = 24.2.
     assert p.value(p.x0) == pytest.approx(24.2, rel=4 * EPS)
-    assert p.capabilities == Capability.VALUE | Capability.GRADIENT | Capability.HESSIAN
+    assert p.capabilities == (
+        Capability.VALUE | Capability.GRADIENT | Capability.HESSIAN | Capability.HVP
+    )
 
 
 @pytest.mark.parametrize("n, kappa", [(2, 1.0), (10, 10.0), (30, 1e3), (20, 1e6), (1, 1.0)])
@@ -112,3 +114,62 @@ def test_declared_costs():
     assert (p.value_cost(), p.grad_cost(), p.hess_cost()) == (4, 5, 4)
     q = ConvexQuadratic(7, 3.0)
     assert (q.value_cost(), q.grad_cost(), q.hess_cost()) == (49 + 14 + 1, 49, 0)
+
+
+# -- Hessian–vector products (D12) ---------------------------------------------
+
+
+def hvp_slope(problem, x, v):
+    """Slope of ‖∇f(x + h v) − ∇f(x) − h ∇²f(x) v‖ with the matrix-free product."""
+    gx, hv = problem.grad(x), problem.hvp(x, v)
+    return remainder_slope(lambda t: np.linalg.norm(problem.grad(x + t * v) - gx - t * hv))
+
+
+def test_rosenbrock_hvp_passes_taylor_test():
+    p = Rosenbrock()
+    rng = np.random.default_rng(5)
+    for x in points(p, rng):
+        assert hvp_slope(p, x, rng.standard_normal(2)) == pytest.approx(2.0, abs=0.1)
+
+
+@pytest.mark.parametrize("problem", PROBLEMS[1:], ids=lambda p: p.id)
+def test_quadratic_hvp_is_exact(problem):
+    # ∇f is affine, so the first-order remainder is rounding only, at every h.
+    rng = np.random.default_rng(5)
+    x, v = rng.standard_normal(problem.n), rng.standard_normal(problem.n)
+    for h in (1e-1, 1.0, 10.0):
+        r = problem.grad(x + h * v) - problem.grad(x) - h * problem.hvp(x, v)
+        scale = np.linalg.norm(problem.A, 2) * (np.linalg.norm(x) + h * np.linalg.norm(v))
+        scale += np.linalg.norm(problem.b)
+        assert np.linalg.norm(r) <= 10 * problem.n * EPS * scale
+
+
+@pytest.mark.parametrize("problem", PROBLEMS, ids=lambda p: p.id)
+def test_hvp_matches_the_dense_hessian(problem):
+    # Same products in a different order: error ≤ c·n·ε·‖H‖‖v‖ (Higham §3.5).
+    rng = np.random.default_rng(6)
+    for x in points(problem, rng):
+        v = rng.standard_normal(problem.n)
+        h = problem.hess(x)
+        err = np.linalg.norm(problem.hvp(x, v) - h @ v)
+        assert err <= 2 * problem.n * EPS * np.linalg.norm(np.abs(h) @ np.abs(v))
+
+
+@pytest.mark.parametrize("problem", PROBLEMS, ids=lambda p: p.id)
+def test_hvp_is_linear_in_v(problem):
+    rng = np.random.default_rng(7)
+    x = problem.x0 + rng.standard_normal(problem.n)
+    u, w = rng.standard_normal(problem.n), rng.standard_normal(problem.n)
+    a, b = 0.7, -2.5
+    lhs = problem.hvp(x, a * u + b * w)
+    rhs = a * problem.hvp(x, u) + b * problem.hvp(x, w)
+    h = np.abs(problem.hess(x))
+    bound = 8 * problem.n * EPS * np.linalg.norm(h @ (abs(a) * np.abs(u) + abs(b) * np.abs(w)))
+    assert np.linalg.norm(lhs - rhs) <= bound
+
+
+def test_declared_hvp_costs():
+    assert Rosenbrock().hvp_cost() == 8
+    q = ConvexQuadratic(7, 10.0)
+    assert q.hvp_cost() == 49
+    assert Capability.HVP in q.capabilities

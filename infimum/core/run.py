@@ -11,6 +11,7 @@ from infimum.core.context import Context, Tolerances
 from infimum.core.oracle import Budget, BudgetExhausted, NonFiniteError
 from infimum.core.problem import Problem
 from infimum.core.result import Result, Status
+from infimum.core.stopping import StoppingTest
 
 __all__ = ["IncompatibleProblem", "run"]
 
@@ -27,6 +28,7 @@ def run(
     tolerances: Tolerances | None = None,
     seed: int = 0,
     store_x: bool | None = None,
+    stopping: StoppingTest | None = None,
 ) -> Result:
     """Run ``method`` on ``problem`` under one benchmark protocol.
 
@@ -34,6 +36,11 @@ def run(
     has ``required_capabilities`` (a :class:`Capability`), a problem missing
     any of them is refused. Its display name is ``method.display_name`` if
     present, else its class name.
+
+    Convergence is decided by the benchmark (D11): every ``ctx.should_stop``
+    of the root context applies ``stopping`` at the current iterate,
+    measured through an oracle that is not charged to the method, and
+    ``Result.stop_test`` records which test fired.
 
     The method runs with the root context active, so all :mod:`infimum.ops`
     work is charged to the run's ledger. If an oracle call would exceed the
@@ -47,13 +54,19 @@ def run(
         problem: The problem to solve.
         x0: Starting point; defaults to ``problem.x0``. Never modified.
         budget: Work limits. Default: unlimited.
-        tolerances: Stopping tolerances. Default: :class:`Tolerances()`.
+        tolerances: Method-level tolerances (``max_iter``, optional absolute
+            ``gtol``). Default: :class:`Tolerances()`.
         seed: Seed of ``ctx.rng``.
         store_x: Store iterates in the trace. Default: ``n ≤ 10``.
+        stopping: The benchmark's convergence test. Default:
+            ``StoppingTest()`` (Moré–Wild if ``f*`` is known, else the
+            relative gradient test, ``τ = 1e-6``). Pass
+            ``StoppingTest("none")`` for tolerances only.
 
     Raises:
         IncompatibleProblem: If the problem lacks a required capability.
-        ValueError: If ``x0`` does not have shape ``(n,)`` or is not finite.
+        ValueError: If ``x0`` does not have shape ``(n,)`` or is not finite,
+            or ``stopping`` asks for a test the problem cannot support.
     """
     if not isinstance(problem, Problem):
         raise TypeError(f"problem must be a Problem, got {type(problem).__name__}")
@@ -78,6 +91,8 @@ def run(
         seed=seed,
         method=_name(method),
         store_x=store_x,
+        stopping=stopping,
+        x0=start,
     )
     try:
         with ctx:

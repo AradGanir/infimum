@@ -7,6 +7,7 @@ from infimum.core import (
     Capability,
     IncompatibleProblem,
     Status,
+    StoppingTest,
     Tolerances,
     run,
 )
@@ -16,8 +17,8 @@ from .toys import FixedStep, InPlace, Sphere
 
 def test_run_converges_and_returns_a_complete_result():
     p = Sphere(3)
-    r = run(FixedStep(), p, tolerances=Tolerances(gtol=1e-8))
-    assert r.status is Status.CONVERGED
+    r = run(FixedStep(), p, tolerances=Tolerances(gtol=1e-8), stopping=StoppingTest("none"))
+    assert r.status is Status.CONVERGED and r.stop_test == "gtol"
     assert r.method == "fixed step" and r.problem_id == p.id
     assert r.f_star == 0.0
     np.testing.assert_allclose(r.x, 0.0, atol=1e-8)

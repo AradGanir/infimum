@@ -17,9 +17,13 @@ class Capability(Flag):
         VALUE: Objective value ``f(x)``.
         GRADIENT: Gradient ``∇f(x)``.
         HESSIAN: Dense Hessian ``∇²f(x)``.
+        HVP: Hessian–vector product ``∇²f(x) v``, without forming the
+            Hessian if the problem can. Every problem with ``HESSIAN``
+            also provides it (see :class:`~infimum.core.problem.Problem`).
     """
 
     NONE = 0
     VALUE = auto()
     GRADIENT = auto()
     HESSIAN = auto()
+    HVP = auto()

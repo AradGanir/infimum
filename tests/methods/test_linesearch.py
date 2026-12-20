@@ -8,12 +8,16 @@ import numpy as np
 import pytest
 
 from infimum import ops
-from infimum.core import Capability, Context, Status, Tolerances, run
+from infimum.core import Capability, Context, Status, StoppingTest, Tolerances, run
 from infimum.methods import REGISTRY, GradientDescent
 from infimum.methods.components.direction import Direction, SearchDirection, SteepestDescent
 from infimum.methods.components.stepsize import Armijo, Constant, ExactQuadratic, Step
 from infimum.methods.linesearch import DIRECTION_FAILED, LineSearchDescent
 from infimum.problems import ConvexQuadratic, Rosenbrock
+
+# Tests that check the absolute gradient tolerance turn the benchmark's
+# relative test (D11) off, so only gtol decides convergence.
+GTOL_ONLY = StoppingTest("none")
 
 
 class ReferenceGD:
@@ -69,8 +73,8 @@ CASES = [
 
 @pytest.mark.parametrize("step, problem, tol", CASES, ids=lambda v: getattr(v, "label", None))
 def test_gradient_descent_preset_reproduces_the_pre_port_loop(step, problem, tol):
-    new = run(GradientDescent(step), problem, tolerances=tol, store_x=True)
-    old = run(ReferenceGD(step), problem, tolerances=tol, store_x=True)
+    new = run(GradientDescent(step), problem, tolerances=tol, stopping=GTOL_ONLY, store_x=True)
+    old = run(ReferenceGD(step), problem, tolerances=tol, stopping=GTOL_ONLY, store_x=True)
     assert new.status is old.status
     np.testing.assert_array_equal(new.x, old.x)
     assert set(new.trace) == set(old.trace)
@@ -212,7 +216,7 @@ def test_state_is_per_run():
 
 def test_runs_inside_a_context_created_by_hand():
     q = ConvexQuadratic(4, 5.0)
-    ctx = Context.create(q, tolerances=Tolerances(gtol=1e-6))
+    ctx = Context.create(q, tolerances=Tolerances(gtol=1e-6), stopping=GTOL_ONLY)
     with ctx:
         r = GradientDescent(Constant(0.1)).run(ctx.oracle, q.x0.copy(), ctx)
     assert r.status is Status.CONVERGED
