@@ -80,7 +80,9 @@ Convergence claims:
 Deviations from the reference:
     * The gradient is evaluated at every trial, together with the value, so
       that cubic interpolation always has derivatives at both ends of the
-      bracket. Algorithm 3.5 would skip it at trials that fail W1.
+      bracket. Algorithm 3.5 would skip it at trials that fail W1. The
+      gradient at the accepted point is returned in ``Step.g``, so the
+      caller does not evaluate it again.
     * Extrapolation doubles ``α`` (capped at ``alpha_max``); Algorithm 3.5
       leaves the choice of ``α_{i+1} ∈ (α_i, α_max)`` free.
     * Safeguard: the cubic step is clamped to stay at least ``0.1|hi − lo|``
@@ -200,13 +202,21 @@ class _Search:
         self.trials = 0
         self.alpha = 0.0
         self.x_trial = x
+        self.g_trial: np.ndarray | None = None
 
     def fail(self) -> Step:
         backtracks = max(self.trials - 1, 0)
         return Step(ok=False, alpha=self.alpha, x=self.x, backtracks=backtracks)
 
     def accept(self, phi: float) -> Step:
-        return Step(ok=True, alpha=self.alpha, x=self.x_trial, f=phi, backtracks=self.trials - 1)
+        return Step(
+            ok=True,
+            alpha=self.alpha,
+            x=self.x_trial,
+            f=phi,
+            backtracks=self.trials - 1,
+            g=self.g_trial,
+        )
 
     def run(self) -> Step:
         if not (math.isfinite(self.f0) and np.all(np.isfinite(self.g))):
@@ -232,7 +242,8 @@ class _Search:
         self.x_trial = ops.axpy(alpha, self.d, self.x)
         try:
             phi = self.oracle.value(self.x_trial)
-            dphi = float(ops.dot(self.oracle.grad(self.x_trial), self.d))
+            self.g_trial = self.oracle.grad(self.x_trial)
+            dphi = float(ops.dot(self.g_trial, self.d))
         except NonFiniteError:
             raise _Failed from None
         if not math.isfinite(dphi):
