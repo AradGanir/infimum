@@ -9,19 +9,38 @@ from infimum.core import Capability
 from infimum.methods import (
     REGISTRY,
     GradientDescent,
+    LineSearchDescent,
     Method,
     MethodInfo,
     config_from_dict,
     config_to_dict,
     method_from_dict,
 )
-from infimum.methods.components.stepsize import Armijo, Constant, ExactQuadratic
+from infimum.methods.components.direction import SteepestDescent
+from infimum.methods.components.stepsize import Armijo, Constant, ExactQuadratic, StrongWolfe
 
 positive = st.floats(1e-300, 1e300, allow_nan=False, allow_infinity=False)
 unit = st.floats(0.0, 1.0, exclude_min=True, exclude_max=True)
 armijo = st.builds(Armijo, c1=unit, rho=unit, alpha0=positive, max_backtracks=st.integers(0, 10**6))
-steps = st.one_of(armijo, st.builds(Constant, alpha=positive), st.just(ExactQuadratic()))
-methods = st.builds(GradientDescent, step=steps)
+
+
+@st.composite
+def strong_wolfe(draw):
+    c1 = draw(st.floats(1e-8, 0.5, exclude_max=True))
+    c2 = draw(st.floats(c1, 1.0, exclude_min=True, exclude_max=True))
+    alpha_init = draw(st.floats(1e-8, 1e3))
+    alpha_max = draw(st.floats(alpha_init, 1e12))
+    return StrongWolfe(c1, c2, alpha_init, alpha_max, draw(st.integers(1, 10**4)))
+
+
+steps = st.one_of(
+    armijo, st.builds(Constant, alpha=positive), st.just(ExactQuadratic()), strong_wolfe()
+)
+directions = st.just(SteepestDescent())
+methods = st.one_of(
+    st.builds(GradientDescent, step=steps),
+    st.builds(LineSearchDescent, direction=directions, step=steps),
+)
 
 
 @given(methods)
@@ -30,7 +49,8 @@ def test_method_round_trips_through_json(method):
     again = json.loads(json.dumps(data))
     assert again == data
     restored = method_from_dict(again)
-    assert restored == method and type(restored.step) is type(method.step)
+    assert type(restored) is type(method) and restored == method
+    assert type(restored.step) is type(method.step)
 
 
 @given(steps)
@@ -47,6 +67,24 @@ def test_dict_shape_and_defaults():
     assert method_from_dict({"type": "GradientDescent", "step": {"type": "Armijo", "c1": 0.1}}) == (
         GradientDescent(Armijo(c1=0.1))
     )
+
+
+def test_presets_leave_out_their_fixed_direction():
+    data = config_to_dict(GradientDescent(StrongWolfe()))
+    assert "direction" not in data and data["step"]["type"] == "StrongWolfe"
+    with pytest.raises(TypeError):
+        method_from_dict({"type": "GradientDescent", "direction": {"type": "SteepestDescent"}})
+
+
+def test_line_search_loop_dict_shape():
+    method = LineSearchDescent(SteepestDescent(), StrongWolfe(c2=0.1))
+    data = config_to_dict(method)
+    assert data["type"] == "LineSearchDescent"
+    assert data["direction"] == {"type": "SteepestDescent"}
+    assert data["step"]["c2"] == 0.1
+    assert method_from_dict(data) == method
+    with pytest.raises(TypeError):
+        method_from_dict({"type": "SteepestDescent"})
 
 
 def test_every_registered_method_serializes_with_defaults():

@@ -48,6 +48,11 @@ method = { type = "GradientDescent", step = { type = "Constant", alpha = 1e-3 } 
 problem = "mgh/rosenbrock"
 
 [[entries]]
+name = "gd-strongwolfe.rosenbrock"
+method = { type = "GradientDescent", step = { type = "StrongWolfe" } }
+problem = "mgh/rosenbrock"
+
+[[entries]]
 name = "gd-armijo.quadratic-n100-kappa10"
 method = { type = "GradientDescent", step = { type = "Armijo" } }
 problem = "quadratic/n100-kappa10-seed0"
@@ -56,6 +61,11 @@ problem = "quadratic/n100-kappa10-seed0"
 name = "gd-constant.quadratic-n100-kappa10"
 # 1/L with L = kappa = λmax by construction.
 method = { type = "GradientDescent", step = { type = "Constant", alpha = 0.1 } }
+problem = "quadratic/n100-kappa10-seed0"
+
+[[entries]]
+name = "gd-strongwolfe.quadratic-n100-kappa10"
+method = { type = "GradientDescent", step = { type = "StrongWolfe" } }
 problem = "quadratic/n100-kappa10-seed0"
 
 [[entries]]

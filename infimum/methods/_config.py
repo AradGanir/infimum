@@ -6,9 +6,11 @@ int, float, str, ``None``, a list (from a tuple) or, for a nested component
 or inner solver, another such dict. The result is JSON- and TOML-friendly.
 
 Decoding only builds known classes: methods in
-:data:`~infimum.methods.REGISTRY` and subclasses of the component bases in
-:data:`COMPONENT_BASES`. A dict never names a module to import, so configs
-from an untrusted source cannot load code.
+:data:`~infimum.methods.REGISTRY`, the generic methods in
+:data:`GENERIC_METHODS` (the line-search loop) and subclasses of the
+component bases in :data:`COMPONENT_BASES`. Fields with ``init=False`` (a
+preset's fixed direction) are not part of the dict. A dict never names a
+module to import, so configs from an untrusted source cannot load code.
 """
 
 from __future__ import annotations
@@ -19,10 +21,13 @@ from typing import Any
 import numpy as np
 
 from infimum.methods._base import REGISTRY, Method
+from infimum.methods.components.direction import Direction
 from infimum.methods.components.stepsize import StepSize
+from infimum.methods.linesearch import LineSearchDescent
 
 __all__ = [
     "COMPONENT_BASES",
+    "GENERIC_METHODS",
     "config_from_dict",
     "config_to_dict",
     "known_config_types",
@@ -30,7 +35,11 @@ __all__ = [
 ]
 
 #: Base classes whose frozen-dataclass subclasses may appear in a config.
-COMPONENT_BASES: tuple[type, ...] = (StepSize,)
+COMPONENT_BASES: tuple[type, ...] = (StepSize, Direction)
+
+#: Unregistered generic methods that may appear in a config. Registered
+#: presets (e.g. ``GradientDescent``) come from the registry.
+GENERIC_METHODS: tuple[type[Method], ...] = (LineSearchDescent,)
 
 
 def _subclasses(base: type) -> list[type]:
@@ -48,7 +57,7 @@ def known_config_types() -> dict[str, type]:
     Raises:
         ValueError: If two different classes share a name.
     """
-    candidates = list(REGISTRY.values())
+    candidates = list(REGISTRY.values()) + list(GENERIC_METHODS)
     for base in COMPONENT_BASES:
         candidates += [c for c in _subclasses(base) if dataclasses.is_dataclass(c)]
     known: dict[str, type] = {}

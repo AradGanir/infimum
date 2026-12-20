@@ -22,7 +22,7 @@
   "grad_norm0": 44.3617,
   "f_gap": 2.27374e-13,
   "grad_norm": 9.73769e-07,
-  "cost_total": 2284775,
+  "cost_total": 2284923,
   "n_value": 75,
   "n_grad": 75,
   "n_hess": 74
