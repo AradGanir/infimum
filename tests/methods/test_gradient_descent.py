@@ -3,12 +3,16 @@ import math
 import numpy as np
 import pytest
 
-from infimum.core import STANDARD_COLUMNS, Budget, Status, Tolerances, run
+from infimum.core import STANDARD_COLUMNS, Budget, Status, StoppingTest, Tolerances, run
 from infimum.methods import GradientDescent
 from infimum.methods.components.stepsize import Armijo, Constant, ExactQuadratic
 from infimum.problems import ConvexQuadratic, Rosenbrock
 
 EPS = np.finfo(float).eps
+
+# Tests below that check the absolute gradient tolerance turn the benchmark's
+# relative test (D11) off, so only gtol decides convergence.
+GTOL_ONLY = StoppingTest("none")
 
 
 def well_conditioned():
@@ -94,7 +98,12 @@ def test_converges_on_a_well_conditioned_quadratic(step):
     # After max_iter steps f − f* ≤ floor = gtol²/(2L) at the latest, and
     # ‖∇f‖² ≤ 2L(f − f*) then gives ‖∇f‖ ≤ gtol.
     max_iter = iterations_to_reach(step_rate(step, q), gap0, rounding_floor(q))
-    r = run(GradientDescent(step), q, tolerances=Tolerances(gtol=gtol, max_iter=max_iter))
+    r = run(
+        GradientDescent(step),
+        q,
+        tolerances=Tolerances(gtol=gtol, max_iter=max_iter),
+        stopping=GTOL_ONLY,
+    )
     assert r.status is Status.CONVERGED
     # ‖x − x*‖ ≤ ‖∇f(x)‖ / λ_min, up to the κ·ε error in x* itself.
     err = np.linalg.norm(r.x - q.x_star)
@@ -153,6 +162,7 @@ def test_rosenbrock_reaches_tolerance_with_armijo_within_budget():
         p,
         budget=Budget(max_calls=100_000),
         tolerances=Tolerances(gtol=1e-4, max_iter=100_000),
+        stopping=GTOL_ONLY,
     )
     assert r.status is Status.CONVERGED
     assert r.trace["grad_norm"][-1] <= 1e-4

@@ -22,6 +22,7 @@ from infimum import ops
 from infimum.core.oracle import Budget, Oracle
 from infimum.core.problem import Problem
 from infimum.core.result import STANDARD_COLUMNS, Result, Status
+from infimum.core.stopping import ConvergenceMonitor, StoppingTest
 
 __all__ = ["AUTO_COLUMNS", "Context", "RowCallback", "Tolerances"]
 
@@ -30,9 +31,9 @@ __all__ = ["AUTO_COLUMNS", "Context", "RowCallback", "Tolerances"]
 RowCallback = Callable[[dict[str, object]], None]
 
 #: Columns :meth:`Context.log` fills itself; methods must not pass them.
-AUTO_COLUMNS = ("cost_total", "n_value", "n_grad", "n_hess", "time")
+AUTO_COLUMNS = ("cost_total", "n_value", "n_grad", "n_hess", "n_hvp", "time")
 
-_INT_COLUMNS = frozenset({"k", "cost_total", "n_value", "n_grad", "n_hess"})
+_INT_COLUMNS = frozenset({"k", "cost_total", "n_value", "n_grad", "n_hess", "n_hvp"})
 
 #: Default dimension up to which iterates are stored in the trace.
 STORE_X_MAX_N = 10
@@ -40,18 +41,25 @@ STORE_X_MAX_N = 10
 
 @dataclass(frozen=True)
 class Tolerances:
-    """Benchmark stopping tolerances, the same for every method.
+    """Method-level stopping tolerances, the same for every method.
+
+    The benchmark's convergence test is the
+    :class:`~infimum.core.stopping.StoppingTest` (D11); these tolerances
+    apply in addition to it.
 
     Attributes:
-        gtol: Converged when ``‖∇f(x)‖₂ ≤ gtol`` (absolute).
+        gtol: If set, also converged when ``‖∇f(x)‖₂ ≤ gtol`` (absolute,
+            on the gradient norm the method reports). Default ``None``: no
+            absolute test, since it can sit below the rounding floor of
+            ``f`` (D11).
         max_iter: Stop after this many iterations.
     """
 
-    gtol: float = 1e-6
+    gtol: float | None = None
     max_iter: int = 1000
 
     def __post_init__(self) -> None:
-        if not (
+        if self.gtol is not None and not (
             isinstance(self.gtol, numbers.Real) and self.gtol >= 0 and math.isfinite(self.gtol)
         ):
             raise ValueError(f"gtol must be a finite non-negative number, got {self.gtol!r}")
@@ -74,6 +82,7 @@ class _Run:
         tolerances: Tolerances,
         method: str,
         store_x: bool,
+        monitor: ConvergenceMonitor,
         on_row: RowCallback | None = None,
     ) -> None:
         self.problem = problem
@@ -82,8 +91,15 @@ class _Run:
         self.tolerances = tolerances
         self.method = method
         self.store_x = store_x
+        self.monitor = monitor
+        # Name of the benchmark test that last returned CONVERGED, if any.
+        self.fired: str | None = None
         self.on_row = on_row
         self.start = time.perf_counter()
+
+    def elapsed(self) -> float:
+        """Seconds since the start, without the time spent measuring (D11)."""
+        return time.perf_counter() - self.start - self.monitor.elapsed
 
 
 class Context:
@@ -112,6 +128,7 @@ class Context:
         self._columns: dict[str, None] = {}
         self._last_x: np.ndarray | None = None
         self._last_f = math.nan
+        self._is_root = False
         self.children: list[Context] = []
 
     @classmethod
@@ -124,6 +141,8 @@ class Context:
         seed: int = 0,
         method: str = "",
         store_x: bool | None = None,
+        stopping: StoppingTest | None = None,
+        x0: object | None = None,
         on_row: RowCallback | None = None,
     ) -> Context:
         """Create the root context of a run, with a fresh ledger and oracle.
@@ -131,17 +150,31 @@ class Context:
         Args:
             problem: The problem being solved.
             budget: Work limits, enforced by the oracle and :meth:`should_stop`.
-            tolerances: Stopping tolerances for :meth:`should_stop`.
+            tolerances: Method-level tolerances for :meth:`should_stop`.
             seed: Seed of :attr:`rng`.
             method: Display name of the method, copied into the Result.
             store_x: Store iterates in the trace. Default: ``n ≤ 10``.
+            stopping: The benchmark's convergence test (D11), applied by
+                :meth:`should_stop` of the root context. Default:
+                ``StoppingTest()``.
+            x0: The run's starting point, the reference of the convergence
+                test. Default: ``problem.x0``.
             on_row: Optional callback for live runs (D9), called with a copy
                 of each row the root context logs, right after it is
                 recorded. Rows of child contexts are not passed. Exceptions
                 it raises propagate to the caller.
+
+        Raises:
+            ValueError: If ``stopping`` explicitly asks for a test the
+                problem cannot support.
         """
         if on_row is not None and not callable(on_row):
             raise TypeError(f"on_row must be callable, got {type(on_row).__name__}")
+        if stopping is None:
+            stopping = StoppingTest()
+        if not isinstance(stopping, StoppingTest):
+            raise TypeError(f"stopping must be a StoppingTest, got {type(stopping).__name__}")
+        monitor = ConvergenceMonitor(problem, problem.x0 if x0 is None else x0, stopping)
         ledger = ops.Ledger("root")
         oracle = Oracle(problem, ledger, budget)
         if store_x is None:
@@ -153,9 +186,12 @@ class Context:
             Tolerances() if tolerances is None else tolerances,
             method,
             bool(store_x),
+            monitor,
             on_row,
         )
-        return cls(run, "root", ledger, np.random.SeedSequence(seed))
+        root = cls(run, "root", ledger, np.random.SeedSequence(seed))
+        root._is_root = True
+        return root
 
     # -- tree and activation -----------------------------------------------------
 
@@ -166,6 +202,17 @@ class Context:
     @property
     def tolerances(self) -> Tolerances:
         return self._run.tolerances
+
+    @property
+    def stopping(self) -> StoppingTest:
+        """The benchmark's convergence test (D11)."""
+        return self._run.monitor.stopping
+
+    @property
+    def measurement(self) -> ConvergenceMonitor:
+        """The run's convergence monitor; its ``oracle`` holds the measurement
+        counts and ledger, which never mix with the method's."""
+        return self._run.monitor
 
     @property
     def store_x(self) -> bool:
@@ -232,7 +279,8 @@ class Context:
         row["n_value"] = oracle.n_value
         row["n_grad"] = oracle.n_grad
         row["n_hess"] = oracle.n_hess
-        row["time"] = time.perf_counter() - self._run.start
+        row["n_hvp"] = oracle.n_hvp
+        row["time"] = self._run.elapsed()
         for key in row:
             self._columns.setdefault(key, None)
         self._rows.append(row)
@@ -243,21 +291,42 @@ class Context:
     # -- stopping ----------------------------------------------------------------
 
     def should_stop(
-        self, *, k: int, f: float | None = None, grad_norm: float | None = None
+        self,
+        *,
+        k: int,
+        f: float | None = None,
+        grad_norm: float | None = None,
+        x: object | None = None,
     ) -> Status | None:
-        """Apply the benchmark's tolerances and budget at iteration ``k``.
+        """Apply the benchmark's tests, tolerances and budget at iteration ``k``.
 
         Checked in this order: a non-finite ``f`` or ``grad_norm`` gives
-        ``NON_FINITE``; ``grad_norm ≤ gtol`` gives ``CONVERGED``;
-        ``k ≥ max_iter`` gives ``MAX_ITER``; a spent cost or call budget gives
-        ``BUDGET_EXHAUSTED``. Returns ``None`` to continue.
+        ``NON_FINITE``; ``grad_norm ≤ gtol`` (if ``gtol`` is set) gives
+        ``CONVERGED``; on the root context, the benchmark's
+        :class:`~infimum.core.stopping.StoppingTest` passing at the current
+        iterate gives ``CONVERGED``; ``k ≥ max_iter`` gives ``MAX_ITER``; a
+        spent cost or call budget gives ``BUDGET_EXHAUSTED``. Returns
+        ``None`` to continue.
+
+        The current iterate is ``x`` if given, else the last ``x`` passed to
+        :meth:`log`; with neither, the benchmark test is skipped. It is
+        measured through the measurement oracle, never charged to the
+        method. Nested contexts (inner solves) skip the benchmark test: their
+        iterates are not iterates of the run.
         """
         for value in (f, grad_norm):
             if value is not None and not math.isfinite(value):
                 return Status.NON_FINITE
         tol = self._run.tolerances
-        if grad_norm is not None and grad_norm <= tol.gtol:
+        if tol.gtol is not None and grad_norm is not None and grad_norm <= tol.gtol:
+            if self._is_root:
+                self._run.fired = "gtol"
             return Status.CONVERGED
+        if self._is_root:
+            point = self._last_x if x is None else x
+            if point is not None and self._run.monitor.check(point):
+                self._run.fired = self._run.monitor.kind
+                return Status.CONVERGED
         if k >= tol.max_iter:
             return Status.MAX_ITER
         budget = self._run.oracle.budget
@@ -304,7 +373,13 @@ class Context:
         return out
 
     def finish(self, *, x: object, f: float, status: Status) -> Result:
-        """Build the Result of this context's run from its logged rows."""
+        """Build the Result of this context's run from its logged rows.
+
+        ``Result.stop_test`` names the test behind a ``CONVERGED`` status:
+        the benchmark test or ``"gtol"`` that fired in :meth:`should_stop`
+        of the root context, else ``"method"`` (the method decided). It is
+        ``None`` for every other status.
+        """
         if not isinstance(status, Status):
             raise TypeError(f"status must be a Status, got {status!r}")
         problem = self._run.problem
@@ -313,6 +388,10 @@ class Context:
             raise ValueError(f"finish: x must have shape ({problem.n},), got {x.shape}")
         trace = self.trace()
         n_iter = int(trace["k"][-1]) if len(trace["k"]) else 0
+        stop_test = None
+        if status is Status.CONVERGED:
+            fired = self._run.fired if self._is_root else None
+            stop_test = "method" if fired is None else fired
         return Result(
             x=x,
             f=float(f),
@@ -323,6 +402,7 @@ class Context:
             problem_id=problem.id,
             f_star=problem.f_star,
             x_star=None if problem.x_star is None else problem.x_star.copy(),
+            stop_test=stop_test,
         )
 
 

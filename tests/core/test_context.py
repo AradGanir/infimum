@@ -234,3 +234,15 @@ def test_runs_without_on_row_are_unchanged():
     for name in plain.trace:
         if name != "time":
             np.testing.assert_array_equal(plain.trace[name], watched.trace[name])
+
+
+def test_log_fills_the_hvp_count():
+    ctx = make()
+    with ctx:
+        ctx.log(k=0, f=1.0)
+        ctx.oracle.hvp(np.ones(3), np.ones(3))
+        ctx.log(k=1, f=0.5)
+    t = ctx.trace()
+    np.testing.assert_array_equal(t["n_hvp"], [0, 1])
+    np.testing.assert_array_equal(t["n_hess"], [0, 0])
+    assert t["n_hvp"].dtype == np.int64

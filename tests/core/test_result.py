@@ -24,6 +24,7 @@ def test_standard_columns_match_the_contract():
         "n_value",
         "n_grad",
         "n_hess",
+        "n_hvp",
         "time",
     )
 

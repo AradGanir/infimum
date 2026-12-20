@@ -20,6 +20,7 @@ STANDARD_COLUMNS = (
     "n_value",
     "n_grad",
     "n_hess",
+    "n_hvp",
     "time",
 )
 
@@ -58,6 +59,10 @@ class Result:
         problem_id: The problem's ``id``.
         f_star: Known optimal value, or ``None``.
         x_star: Known minimizer, or ``None``.
+        stop_test: For a ``CONVERGED`` run, the test that decided it: the
+            benchmark's ``"more_wild"`` or ``"relative_gradient"`` test
+            (D11), the method-level ``"gtol"``, or ``"method"`` when the
+            method decided by itself. ``None`` for every other status.
     """
 
     x: np.ndarray
@@ -69,3 +74,4 @@ class Result:
     problem_id: str
     f_star: float | None = None
     x_star: np.ndarray | None = None
+    stop_test: str | None = None
