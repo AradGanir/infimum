@@ -11,7 +11,7 @@ from infimum import ops
 from infimum.core import Capability, Context, Status, Tolerances, run
 from infimum.methods import REGISTRY, GradientDescent
 from infimum.methods.components.direction import Direction, SearchDirection, SteepestDescent
-from infimum.methods.components.stepsize import Armijo, Constant, ExactQuadratic
+from infimum.methods.components.stepsize import Armijo, Constant, ExactQuadratic, Step
 from infimum.methods.linesearch import DIRECTION_FAILED, LineSearchDescent
 from infimum.problems import ConvexQuadratic, Rosenbrock
 
@@ -216,3 +216,22 @@ def test_runs_inside_a_context_created_by_hand():
     with ctx:
         r = GradientDescent(Constant(0.1)).run(ctx.oracle, q.x0.copy(), ctx)
     assert r.status is Status.CONVERGED
+
+
+@dataclass(frozen=True)
+class GradientReturningConstant(Constant):
+    """Constant step that also returns ∇f at the new point, as a Wolfe search does."""
+
+    def __call__(self, oracle, x, f, g, d):
+        step = super().__call__(oracle, x, f, g, d)
+        return Step(ok=True, alpha=step.alpha, x=step.x, g=oracle.grad(step.x))
+
+
+def test_loop_reuses_the_gradient_a_step_rule_returns():
+    tol = Tolerances(max_iter=20)
+    plain = run(GradientDescent(Constant(1e-3)), Rosenbrock(), tolerances=tol)
+    reuse = run(GradientDescent(GradientReturningConstant(1e-3)), Rosenbrock(), tolerances=tol)
+    for name in ("f", "grad_norm", "alpha", "step_norm", "n_value", "cost_total"):
+        np.testing.assert_array_equal(plain.trace[name], reuse.trace[name])
+    # One grad call per iteration either way: the rule's, not a second one.
+    np.testing.assert_array_equal(reuse.trace["n_grad"], np.arange(reuse.n_iter + 1) + 1)

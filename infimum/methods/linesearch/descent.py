@@ -29,7 +29,7 @@ Algorithm (variable names as in the code)::
         if step failed: return x                # LINESEARCH_FAILED
         x ← step.x
         f ← step.f, or f(x) if the rule did not evaluate it
-        g ← ∇f(x)
+        g ← step.g, or ∇f(x) if the rule did not evaluate it
         state ← direction.update(state, it_old, it_new, search, step)
 
 Hyperparameters:
@@ -47,7 +47,9 @@ Convergence claims:
 Deviations from the reference:
     * When the step rule does not evaluate ``f`` at the new point (constant
       step, exact step), ``f`` is evaluated anyway, once per iteration, to
-      fill the trace and the convergence test. That call is charged.
+      fill the trace and the convergence test. That call is charged. A rule
+      that already evaluated ``∇f`` there (Wolfe searches) passes it in
+      ``Step.g``, so it is not recomputed.
     * Stopping is decided by the benchmark (``ctx.should_stop``).
     * ``step_norm = α‖d‖`` is computed from ``‖d‖`` (one scalar ``mul``, plus a
       ``norm`` unless the direction already knows ``‖d‖``), not from
@@ -155,7 +157,7 @@ class LineSearchDescent(Method):
             step_norm = float(ops.mul(step.alpha, d_norm))
             x = step.x
             f = oracle.value(x) if step.f is None else step.f
-            g = oracle.grad(x)
+            g = oracle.grad(x) if step.g is None else step.g
             new = Iterate(x=x, f=f, g=g, grad_norm=float(ops.norm(g)))
             state = self.direction.update(oracle, ctx, state, it, new, search, step)
             it = new
