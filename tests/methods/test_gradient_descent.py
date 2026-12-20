@@ -15,13 +15,86 @@ def well_conditioned():
     return ConvexQuadratic(20, 10.0, seed=0)
 
 
+# Line searches that compare f values (Armijo) cannot resolve progress once
+# f − f* is near the rounding error of f, about ε·|f*| (f* is far from 0 for
+# these quadratics). Targets and iteration limits below are derived from that
+# floor and from each step rule's linear rate, not tuned to pass.
+
+
+def rounding_floor(q):
+    """A gap f − f* safely above the rounding error of evaluating f."""
+    return 1e4 * EPS * max(1.0, abs(q.f_star))
+
+
+def reachable_gtol(q):
+    """A gradient tolerance reached before the gap falls to the rounding floor.
+
+    f − f* ≥ ‖∇f‖²/(2L), so while ‖∇f‖ > gtol the gap stays above
+    gtol²/(2L) = rounding_floor(q) and every line-search decision is
+    determined by the math, not by rounding.
+    """
+    return math.sqrt(2 * q.eigenvalues[-1] * rounding_floor(q))
+
+
+def armijo_rate(rule, mu, lipschitz):
+    """Per-step contraction of f − f* for Armijo-backtracking GD on a quadratic.
+
+    Along d = −g, f(x + αd) = f(x) − α‖g‖²(1 − αR/2) with R = gᵀAg/‖g‖² ∈ [μ, L].
+    The Armijo test accepts α iff t = αR ≤ 2(1 − c1); backtracking from α0
+    accepts α0 or a step whose predecessor α/ρ was rejected, so
+    t ∈ [min(α0 μ, 2ρ(1 − c1)), 2(1 − c1)]. The decrease ‖g‖² φ(t)/R with
+    φ(t) = t(1 − t/2) (concave, minimal at an endpoint) is at least
+    φ_min ‖g‖²/L, and ‖g‖² ≥ 2μ(f − f*), hence
+    f_{k+1} − f* ≤ (1 − 2 φ_min μ/L)(f_k − f*).
+    """
+    t_max = 2 * (1 - rule.c1)
+    t_min = min(rule.alpha0 * mu, rule.rho * t_max)
+
+    def phi(t):
+        return t * (1 - t / 2)
+
+    return 1 - 2 * min(phi(t_min), phi(t_max)) * mu / lipschitz
+
+
+def iterations_to_reach(rate, gap0, gap):
+    """Smallest k with rate**k * gap0 ≤ gap."""
+    return math.ceil(math.log(gap / gap0) / math.log(rate))
+
+
+def step_rate(step, q):
+    mu, lipschitz = q.eigenvalues[0], q.eigenvalues[-1]
+    kappa = lipschitz / mu
+    if isinstance(step, Armijo):
+        return armijo_rate(step, mu, lipschitz)
+    if isinstance(step, ExactQuadratic):
+        return ((kappa - 1) / (kappa + 1)) ** 2  # [nocedal2006] Thm 3.3
+    # α = 1/L: each eigencomponent of x − x* shrinks by 1 − λᵢ/L ≤ 1 − 1/κ.
+    assert step.alpha == 1 / lipschitz
+    return (1 - 1 / kappa) ** 2
+
+
+def assert_contracts(gap, rate, q):
+    """Check f_{k+1} − f* ≤ rate (f_k − f*) wherever f_k − f* is above the floor."""
+    slack = 10 * EPS * max(1.0, abs(q.f_star))
+    checked = 0
+    for before, after in zip(gap[:-1], gap[1:]):
+        if before > rounding_floor(q):
+            assert after <= rate * before + slack
+            checked += 1
+    assert checked >= 10
+
+
 @pytest.mark.parametrize(
     "step", [Armijo(), Constant(1 / 10.0), ExactQuadratic()], ids=lambda s: s.label
 )
 def test_converges_on_a_well_conditioned_quadratic(step):
     q = well_conditioned()
-    gtol = 1e-8
-    r = run(GradientDescent(step), q, tolerances=Tolerances(gtol=gtol, max_iter=1000))
+    gtol = reachable_gtol(q)
+    gap0 = q.value(q.x0) - q.f_star
+    # After max_iter steps f − f* ≤ floor = gtol²/(2L) at the latest, and
+    # ‖∇f‖² ≤ 2L(f − f*) then gives ‖∇f‖ ≤ gtol.
+    max_iter = iterations_to_reach(step_rate(step, q), gap0, rounding_floor(q))
+    r = run(GradientDescent(step), q, tolerances=Tolerances(gtol=gtol, max_iter=max_iter))
     assert r.status is Status.CONVERGED
     # ‖x − x*‖ ≤ ‖∇f(x)‖ / λ_min, up to the κ·ε error in x* itself.
     err = np.linalg.norm(r.x - q.x_star)
@@ -46,10 +119,23 @@ def test_exact_line_search_contracts_at_the_theoretical_rate(kappa):
     assert checked >= 10
 
 
-def test_armijo_decreases_f_sufficiently_and_converges():
-    q = ConvexQuadratic(30, 100.0, seed=2)
-    c1 = 1e-4
-    r = run(GradientDescent(Armijo(c1=c1)), q, tolerances=Tolerances(gtol=1e-6, max_iter=10_000))
+@pytest.mark.parametrize(
+    "c1, kappa",
+    # The bound is 1 − O(c1/κ): with the default c1 it is weak, so keep κ small
+    # there to bound the run time if convergence ever regresses.
+    [(1e-4, 10.0), (0.5, 100.0)],
+)
+def test_armijo_decreases_f_sufficiently_and_contracts_at_its_rate(c1, kappa):
+    q = ConvexQuadratic(30, kappa, seed=2)
+    rule = Armijo(c1=c1)
+    rate = armijo_rate(rule, q.eigenvalues[0], q.eigenvalues[-1])
+    gap0 = q.value(q.x0) - q.f_star
+    max_iter = iterations_to_reach(rate, gap0, rounding_floor(q))
+    r = run(
+        GradientDescent(rule),
+        q,
+        tolerances=Tolerances(gtol=reachable_gtol(q), max_iter=max_iter),
+    )
     assert r.status is Status.CONVERGED
     t = r.trace
     slack = 4 * EPS * np.abs(t["f"][:-1])
@@ -57,6 +143,7 @@ def test_armijo_decreases_f_sufficiently_and_converges():
     bound = t["f"][:-1] - c1 * t["alpha"][1:] * t["grad_norm"][:-1] ** 2
     assert np.all(t["f"][1:] <= bound + slack)
     assert np.all(np.diff(t["f"]) <= slack)
+    assert_contracts(t["f"] - q.f_star, rate, q)
 
 
 def test_rosenbrock_reaches_tolerance_with_armijo_within_budget():
