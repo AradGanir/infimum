@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from infimum.core import Capability, Problem
+from infimum import ops
+from infimum.core import Capability, Problem, Status
 
 
 class Sphere(Problem):
@@ -58,3 +59,43 @@ class Broken(Sphere):
 
     def grad(self, x):
         return self.out
+
+
+class FixedStep:
+    """x ← x − ½∇f(x) until the context says stop; logs the standard columns."""
+
+    display_name = "fixed step"
+
+    def run(self, oracle, x0, ctx):
+        x = x0
+        f, g = oracle.value(x), oracle.grad(x)
+        gn = float(ops.norm(g))
+        ctx.log(k=0, f=f, grad_norm=gn, x=x, noise=float(ctx.rng.standard_normal()))
+        k = 0
+        while (status := ctx.should_stop(k=k, f=f, grad_norm=gn)) is None:
+            x = ops.axpy(-0.5, g, x)
+            f, g = oracle.value(x), oracle.grad(x)
+            gn = float(ops.norm(g))
+            k += 1
+            ctx.log(
+                k=k,
+                f=f,
+                grad_norm=gn,
+                step_norm=0.5 * gn,
+                alpha=0.5,
+                x=x,
+                noise=float(ctx.rng.standard_normal()),
+            )
+        return ctx.finish(x=x, f=f, status=status)
+
+
+class InPlace:
+    """Misbehaving method that overwrites x0 and the gradient it receives."""
+
+    def run(self, oracle, x0, ctx):
+        g = oracle.grad(x0)
+        g[:] = 99.0
+        x0[:] = 7.0
+        f = oracle.value(x0)
+        ctx.log(k=0, f=f, x=x0)
+        return ctx.finish(x=x0, f=f, status=Status.MAX_ITER)
