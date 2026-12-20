@@ -1,14 +1,14 @@
 """Instrumented vector and matrix products.
 
 All counts here are exact: every product in the definition is one long
-operation, and additions are free under D2. [GVL13] counts flops, where each
+operation, and additions are free under D2. [golub2013] counts flops, where each
 of these kernels does one addition per multiplication, so the long-operation
 count is half its flop count (dot product: 2n flops, n long operations).
 
 References:
-[GVL13] Golub & Van Loan, Matrix Computations, 4th ed., 2013, §1.1 (work of
+[golub2013] Golub & Van Loan, Matrix Computations, 4th ed., 2013, §1.1 (work of
 dot, saxpy, gaxpy, outer product and matrix multiplication).
-[TB97] Trefethen & Bau, Numerical Linear Algebra, 1997, Lecture 1.
+[trefethen1997] Trefethen & Bau, Numerical Linear Algebra, 1997, Lecture 1.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ __all__ = ["axpy", "dot", "matmul", "matvec", "norm", "outer", "rmatvec"]
 def dot(x: object, y: object) -> np.float64:
     """Inner product ``xᵀy`` of two vectors of length ``n``.
 
-    Cost (exact, [GVL13] §1.1): ``n`` long operations, recorded as ``"dot"``.
+    Cost (exact, [golub2013] §1.1): ``n`` long operations, recorded as ``"dot"``.
 
     Raises:
         ValueError: If ``x`` or ``y`` is not 1-D, or their lengths differ.
@@ -46,7 +46,7 @@ def norm(x: object) -> np.float64:
     around 1e154) and loses accuracy when it underflows.
 
     Cost (exact): ``n`` long operations and 1 square root, recorded as
-    ``"norm"``: the inner product of [GVL13] §1.1 plus the root.
+    ``"norm"``: the inner product of [golub2013] §1.1 plus the root.
     The root of an empty vector is still counted.
 
     Raises:
@@ -63,7 +63,7 @@ def axpy(alpha: object, x: object, y: object) -> np.ndarray:
 
     Returns a new array; ``y`` is not overwritten (unlike BLAS ``axpy``).
 
-    Cost (exact, [GVL13] §1.1, "saxpy"): ``n`` long operations,
+    Cost (exact, [golub2013] §1.1, "saxpy"): ``n`` long operations,
     recorded as ``"axpy"``. Charged for every ``alpha``, including 0 and 1.
 
     Raises:
@@ -83,7 +83,7 @@ def axpy(alpha: object, x: object, y: object) -> np.ndarray:
 def outer(x: object, y: object) -> np.ndarray:
     """Outer product ``x yᵀ`` of vectors of lengths ``m`` and ``n``.
 
-    Cost (exact, [GVL13] §1.1, outer product update without the
+    Cost (exact, [golub2013] §1.1, outer product update without the
     addition): ``m*n`` long operations, recorded as ``"outer"``.
 
     Raises:
@@ -99,7 +99,7 @@ def outer(x: object, y: object) -> np.ndarray:
 def matvec(a: object, x: object) -> np.ndarray:
     """Matrix-vector product ``A x`` with ``A`` of shape ``(m, n)``.
 
-    Cost (exact, [GVL13] §1.1, "gaxpy"; [TB97] Lecture 1): ``m*n``
+    Cost (exact, [golub2013] §1.1, "gaxpy"; [trefethen1997] Lecture 1): ``m*n``
     long operations, recorded as ``"matvec"``.
 
     Raises:
@@ -119,7 +119,7 @@ def rmatvec(a: object, y: object) -> np.ndarray:
 
     ``Aᵀ`` is never formed.
 
-    Cost (exact, [GVL13] §1.1): ``m*n`` long operations, recorded as
+    Cost (exact, [golub2013] §1.1): ``m*n`` long operations, recorded as
     ``"rmatvec"``.
 
     Raises:
@@ -140,8 +140,8 @@ def matmul(a: object, b: object) -> np.ndarray:
     Only 2-D operands: no broadcasting and no promotion of 1-D arrays (use
     :func:`matvec` or :func:`rmatvec` for those).
 
-    Cost (exact for the conventional algorithm, [GVL13] §1.1;
-    [TB97] Lecture 1): ``m*k*n`` long operations, recorded as
+    Cost (exact for the conventional algorithm, [golub2013] §1.1;
+    [trefethen1997] Lecture 1): ``m*k*n`` long operations, recorded as
     ``"matmul"``. Fast (Strassen-type) algorithms are not modelled.
 
     Raises:

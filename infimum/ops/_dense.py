@@ -10,8 +10,8 @@ charged in full before the error propagates: a method that tries Cholesky as
 a definiteness test has done that work whether or not it succeeds.
 
 References:
-[GVL13] Golub & Van Loan, Matrix Computations, 4th ed., 2013.
-[TB97] Trefethen & Bau, Numerical Linear Algebra, 1997.
+[golub2013] Golub & Van Loan, Matrix Computations, 4th ed., 2013.
+[trefethen1997] Trefethen & Bau, Numerical Linear Algebra, 1997.
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ def cholesky(a: object) -> np.ndarray:
     Computed by ``numpy.linalg.cholesky``. As in LAPACK, only the lower
     triangle and diagonal of ``A`` are read: symmetry is assumed, not checked.
 
-    Cost (exact for the outer-product Cholesky algorithm, [GVL13] Alg. 4.2.2,
+    Cost (exact for the outer-product Cholesky algorithm, [golub2013] Alg. 4.2.2,
     whose leading term is n³/3 flops, i.e. n³/6 long operations):
     ``n(n-1)/2`` divisions plus ``(n³-n)/6`` multiplications, i.e.
     ``(n³ + 3n² - 4n)/6`` long operations, and ``n`` square roots, recorded
@@ -86,7 +86,7 @@ def lu(a: object) -> LUResult:
     diagonal of ``U`` and no error is raised. Use :func:`solve_triangular` on
     ``U`` to detect singularity when solving.
 
-    Cost (exact for Gaussian elimination with partial pivoting, [GVL13]
+    Cost (exact for Gaussian elimination with partial pivoting, [golub2013]
     Alg. 3.4.1; §3.4 gives the leading term 2n³/3 flops, i.e. n³/3 long
     operations): ``n(n-1)/2`` divisions plus ``(n-1)n(2n-1)/6``
     multiplications, i.e. ``(n³ - n)/3`` long operations, recorded as
@@ -110,13 +110,13 @@ def qr(a: object) -> QRResult:
     followed by explicit formation of ``Q``).
 
     Cost (leading order, rounded to the nearest integer): Householder QR,
-    [GVL13] Alg. 5.2.1 and §5.2.2, plus backward accumulation of the thin
-    ``Q``, [GVL13] §5.1.6. Applying the reflector of step ``j`` to an
+    [golub2013] Alg. 5.2.1 and §5.2.2, plus backward accumulation of the thin
+    ``Q``, [golub2013] §5.1.6. Applying the reflector of step ``j`` to an
     ``m' x n'`` block costs ``2 m' n'`` long operations; summing over the
     steps gives ``2mnk - (m+n)k² + 2k³/3`` for ``R`` and ``mk² - k³/3`` for
     ``Q``, together ``(6mnk - 3nk² + k³)/3`` long operations. For ``m >= n``
     this is ``2mn² - 2n³/3`` (half of the ``R`` part is the 2n²(m - n/3)
-    flops of [GVL13] §5.2.2). Plus ``k`` square roots, one per Householder
+    flops of [golub2013] §5.2.2). Plus ``k`` square roots, one per Householder
     vector. Recorded as ``"qr"``.
 
     Raises:
@@ -143,8 +143,8 @@ def solve_triangular(
     ``b`` is a vector of length ``n`` or an ``(n, r)`` matrix of ``r``
     right-hand sides; ``x`` has the same shape.
 
-    Cost (exact for forward or back substitution, [GVL13] Alg. 3.1.1 and
-    3.1.2, §3.1.1 gives n² flops per right-hand side; [TB97] Lecture 17):
+    Cost (exact for forward or back substitution, [golub2013] Alg. 3.1.1 and
+    3.1.2, §3.1.1 gives n² flops per right-hand side; [trefethen1997] Lecture 17):
     ``r * n(n+1)/2`` long operations (``n(n-1)/2`` multiplications and ``n``
     divisions per right-hand side), or ``r * n(n-1)/2`` with
     ``unit_diagonal``. ``r = 1`` for a vector ``b``. Recorded as
@@ -185,7 +185,7 @@ def solve(a: object, b: object) -> np.ndarray:
     pivoting, then forward and back substitution). ``b`` is a vector of
     length ``n`` or an ``(n, r)`` matrix of ``r`` right-hand sides.
 
-    Cost (exact for that algorithm, [GVL13] §3.4 and §3.1; leading term
+    Cost (exact for that algorithm, [golub2013] §3.4 and §3.1; leading term
     n³/3 long operations): ``(n³ - n)/3`` for the LU factorization (as in
     :func:`lu`) plus ``n²`` per right-hand side (``n(n-1)/2`` for the unit
     lower solve and ``n(n+1)/2`` for the upper solve), i.e.

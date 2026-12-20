@@ -1,7 +1,7 @@
 """Backtracking line search with the Armijo sufficient-decrease condition.
 
 Reference: [nocedal2006] Nocedal & Wright, Numerical Optimization, 2nd ed., 2006,
-Algorithm 3.1 (backtracking line search) and condition (3.4); [Armijo66].
+Algorithm 3.1 (backtracking line search) and condition (3.4); [armijo1966].
 """
 
 from __future__ import annotations

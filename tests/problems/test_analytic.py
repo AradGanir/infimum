@@ -54,13 +54,13 @@ def test_hessian_is_symmetric(problem):
 
 def test_rosenbrock_matches_mgh():
     p = Rosenbrock()
-    assert p.id == "mgh/rosenbrock" and p.n == 2 and p.reference == "MGH81"
+    assert p.id == "mgh/rosenbrock" and p.n == 2 and p.reference == "more1981"
     np.testing.assert_array_equal(p.x0, [-1.2, 1.0])
     np.testing.assert_array_equal(p.x_star, [1.0, 1.0])
     assert p.f_star == 0.0
     assert p.value(p.x_star) == 0.0
     np.testing.assert_array_equal(p.grad(p.x_star), [0.0, 0.0])
-    # MGH81: f(x0) = 24.2.
+    # more1981: f(x0) = 24.2.
     assert p.value(p.x0) == pytest.approx(24.2, rel=4 * EPS)
     assert p.capabilities == Capability.VALUE | Capability.GRADIENT | Capability.HESSIAN
 
