@@ -5,6 +5,7 @@ description = "A framework for standardized, comparative benchmarking of optimiz
 requires-python = ">=3.9"
 dependencies = [
     "numpy",
+    "scipy>=1.13.1",
 ]
 
 [build-system]
