@@ -29,7 +29,6 @@ def grad_backward(f, x, h=1e-8):
 def grad_central(f, x, h=1e-6):
     x = np.asarray(x, dtype=np.float64)
     steps = _steps(x, h)
-    f0 = f(x)
     g = np.empty_like(x)
     for i in range(x.size):
         xp, xm = x.copy(), x.copy()
