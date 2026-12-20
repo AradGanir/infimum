@@ -1,0 +1,30 @@
+{
+  "entry": "gd-constant.rosenbrock",
+  "method": "GD (constant α=0.001)",
+  "method_config": {
+    "type": "GradientDescent",
+    "step": {
+      "type": "Constant",
+      "alpha": 0.001
+    }
+  },
+  "problem": "mgh/rosenbrock",
+  "x0": "standard",
+  "protocol": {
+    "gtol": 1e-06,
+    "max_iter": 50000,
+    "max_calls": 200000,
+    "seed": 0
+  },
+  "status": "CONVERGED",
+  "n_iter": 32076,
+  "f_star": 0.0,
+  "f0": 24.2,
+  "grad_norm0": 232.868,
+  "f_gap": 1.25172e-12,
+  "grad_norm": 9.9989e-07,
+  "cost_total": 416999,
+  "n_value": 32077,
+  "n_grad": 32077,
+  "n_hess": 0
+}
