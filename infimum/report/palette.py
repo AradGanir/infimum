@@ -6,8 +6,11 @@ can follow it across a paper. The assignment never depends on plot order:
 1. **Overrides** set with :meth:`Palette.override` win.
 2. **Registered** names get slots in registration order (slot ``i`` takes color
    ``i mod 8``; the marker shifts every 8 slots, so the first 64 registered names
-   all get distinct (color, marker) pairs). The method registry will register its
-   methods here once it exists, so registration order is deterministic.
+   all get distinct (color, marker) pairs, and the first 8 distinct colors).
+   Benchmark code builds the palette with :meth:`Palette.from_order`, passing the
+   method names in **method-registry order** (decision D12); this module never
+   imports the registry, so the report layer stays independent of
+   ``infimum.core``.
 3. **Any other name** gets a slot from a SHA-256 hash of the name. Python's built-in
    ``hash`` is salted per process and is not used. Two unregistered names can
    collide; register or override them if they appear in the same figure.
@@ -86,6 +89,29 @@ class Palette:
     @property
     def markers(self) -> tuple[str, ...]:
         return self._markers
+
+    @property
+    def order(self) -> tuple[str, ...]:
+        """Registered names in slot order."""
+        return tuple(self._slots)
+
+    @classmethod
+    def from_order(
+        cls,
+        names: Iterable[str],
+        colors: Iterable[str] = PALETTE,
+        markers: Iterable[str] = MARKERS,
+    ) -> Palette:
+        """A palette whose slots follow ``names``, in that order.
+
+        Pass the method names in method-registry order (the runner computes it):
+        then every figure gives a method the same style, and no two of the
+        first ``len(colors) * len(markers)`` names share a (color, marker) pair.
+        Repeated names keep their first slot.
+        """
+        palette = cls(colors, markers)
+        palette.register(*names)
+        return palette
 
     def register(self, *names: str) -> None:
         """Give each new name the next free slot. Re-registering a name is a no-op."""
