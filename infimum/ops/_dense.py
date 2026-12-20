@@ -19,6 +19,7 @@ from __future__ import annotations
 from typing import NamedTuple
 
 import numpy as np
+import scipy.linalg
 
 from infimum.ops._checks import as_matrix, as_rhs, as_square
 from infimum.ops._ledger import _charge
@@ -80,40 +81,26 @@ def cholesky(a: object) -> np.ndarray:
 def lu(a: object) -> LUResult:
     """LU factorization with partial pivoting of a square matrix of order ``n``.
 
-    Gaussian elimination with partial pivoting, [GVL13] Alg. 3.4.1, written
-    with numpy rank-1 updates (numpy has no LU). It exists for every square
-    matrix: a column with no nonzero pivot candidate is skipped, leaving a
-    zero on the diagonal of ``U``, and no error is raised. Use
-    :func:`solve_triangular` on ``U`` to detect singularity when solving.
+    Computed by ``scipy.linalg.lu`` (LAPACK ``getrf``; numpy has no LU). It
+    exists for every square matrix: a singular ``A`` gives a zero on the
+    diagonal of ``U`` and no error is raised. Use :func:`solve_triangular` on
+    ``U`` to detect singularity when solving.
 
-    Cost (exact for that algorithm; [GVL13] §3.4 gives the leading term
-    2n³/3 flops, i.e. n³/3 long operations): ``n(n-1)/2`` divisions plus
-    ``(n-1)n(2n-1)/6`` multiplications, i.e. ``(n³ - n)/3`` long operations,
-    recorded as ``"lu"``.
+    Cost (exact for Gaussian elimination with partial pivoting, [GVL13]
+    Alg. 3.4.1; §3.4 gives the leading term 2n³/3 flops, i.e. n³/3 long
+    operations): ``n(n-1)/2`` divisions plus ``(n-1)n(2n-1)/6``
+    multiplications, i.e. ``(n³ - n)/3`` long operations, recorded as
+    ``"lu"``.
 
     Raises:
         ValueError: If ``A`` is not a square 2-D array.
     """
     a = as_square(a, "lu", "A")
     n = a.shape[0]
-    u = a.copy()
-    lower = np.eye(n)
-    perm = np.arange(n)
-    for k in range(n):
-        p = k + int(np.argmax(np.abs(u[k:, k])))
-        if p != k:
-            u[[k, p], k:] = u[[p, k], k:]
-            lower[[k, p], :k] = lower[[p, k], :k]
-            perm[[k, p]] = perm[[p, k]]
-        pivot = u[k, k]
-        if pivot == 0.0 or k == n - 1:
-            continue
-        multipliers = u[k + 1 :, k] / pivot
-        u[k + 1 :, k + 1 :] -= np.outer(multipliers, u[k, k + 1 :])
-        lower[k + 1 :, k] = multipliers
-        u[k + 1 :, k] = 0.0
+    # scipy returns p with A == L[p] @ U; its inverse permutes the rows of A.
+    p, lower, upper = scipy.linalg.lu(a, p_indices=True, check_finite=False)
     _charge("lu", (n**3 - n) // 3)
-    return LUResult(perm, lower, u)
+    return LUResult(np.argsort(p).astype(np.intp), lower, upper)
 
 
 def qr(a: object) -> QRResult:
@@ -148,15 +135,16 @@ def solve_triangular(
 ) -> np.ndarray:
     """Solve ``T x = b`` for triangular ``T`` of order ``n`` by substitution.
 
-    Row-oriented forward (``lower=True``) or back substitution, [GVL13]
-    Alg. 3.1.1 and 3.1.2; [TB97] Lecture 17. Only the triangle selected by
-    ``lower`` is read, plus the diagonal unless ``unit_diagonal`` is set, in
-    which case it is taken to be all ones.
+    Computed by ``scipy.linalg.solve_triangular`` (LAPACK ``trtrs``; numpy
+    has no triangular solve). Only the triangle selected by ``lower`` is
+    read, plus the diagonal unless ``unit_diagonal`` is set, in which case
+    it is taken to be all ones.
 
     ``b`` is a vector of length ``n`` or an ``(n, r)`` matrix of ``r``
     right-hand sides; ``x`` has the same shape.
 
-    Cost (exact; [GVL13] §3.1.1 gives n² flops per right-hand side):
+    Cost (exact for forward or back substitution, [GVL13] Alg. 3.1.1 and
+    3.1.2, §3.1.1 gives n² flops per right-hand side; [TB97] Lecture 17):
     ``r * n(n+1)/2`` long operations (``n(n-1)/2`` multiplications and ``n``
     divisions per right-hand side), or ``r * n(n-1)/2`` with
     ``unit_diagonal``. ``r = 1`` for a vector ``b``. Recorded as
@@ -178,13 +166,13 @@ def solve_triangular(
             raise np.linalg.LinAlgError(
                 f"solve_triangular: T is singular (zero diagonal entry at index {zeros[0]})"
             )
-    x = np.array(b, dtype=np.float64, copy=True)
-    rows = range(n) if lower else range(n - 1, -1, -1)
-    for i in rows:
-        known = slice(0, i) if lower else slice(i + 1, n)
-        x[i] -= t[i, known] @ x[known]
-        if not unit_diagonal:
-            x[i] /= t[i, i]
+    if n == 0:
+        # Older scipy (1.13, the last for Python 3.9) rejects empty input.
+        x = np.array(b, dtype=np.float64, copy=True)
+    else:
+        x = scipy.linalg.solve_triangular(
+            t, b, lower=lower, unit_diagonal=unit_diagonal, check_finite=False
+        )
     per_rhs = n * (n - 1) // 2 + (0 if unit_diagonal else n)
     _charge("solve_triangular", r * per_rhs)
     return x
