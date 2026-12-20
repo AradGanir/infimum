@@ -71,6 +71,9 @@ _FAIL_MARKER = dict(marker="X", markersize=7, markeredgecolor="white", markeredg
 
 _EPS = np.finfo(np.float64).eps
 
+# Iterate markers drawn on a contour path, excluding its start and end markers.
+_PATH_MARKERS = 30
+
 
 def _status_name(status: Any) -> str:
     return str(getattr(status, "name", status)).upper()
@@ -158,6 +161,24 @@ def _grad_norm_values(
         floor = _EPS * max(1.0, float(g0))
     g, clipped = _clip(g, floor)
     return g, floor, clipped
+
+
+def _path_markers(path: np.ndarray, xlim, ylim, count: int = _PATH_MARKERS) -> list[int]:
+    """Indices of about ``count`` interior points spaced evenly along ``path``.
+
+    Spacing is by arc length in axes-relative units (each axis range scaled to 1),
+    so it follows what is drawn rather than the iteration count: a method that
+    crawls for thousands of iterations gets no more markers than one that jumps.
+    """
+    if path.shape[0] <= 2:
+        return []
+    scale = np.array([xlim[1] - xlim[0], ylim[1] - ylim[0]], dtype=np.float64)
+    arc = np.concatenate(([0.0], np.cumsum(np.hypot(*(np.diff(path, axis=0) / scale).T))))
+    if arc[-1] == 0.0:
+        return []
+    targets = np.linspace(0.0, arc[-1], count + 2)[1:-1]
+    idx = np.unique(np.searchsorted(arc, targets))
+    return [int(i) for i in idx if 0 < i < path.shape[0] - 1]
 
 
 def convergence(
@@ -324,9 +345,11 @@ def contour_path(
 
     Notes
     -----
-    The start of each path is a hollow square, the end a filled circle with a black
-    edge (a failure marker instead, if the run failed), and ``x_star``, when known,
-    a black star.
+    Each path is drawn as a full line through every iterate, with at most
+    30 of the method's markers spaced evenly along it by arc
+    length, so long runs stay readable. The start of each path is a hollow square,
+    the end a filled circle with a black edge (a failure marker instead, if the run
+    failed), and ``x_star``, when known, a black star.
     """
     if len(results) == 0:
         raise ValueError("results is empty")
@@ -391,9 +414,20 @@ def contour_path(
         st = palette.style(result.method)
         label = result.method if result.method not in seen else "_nolegend_"
         seen.add(result.method)
-        ax.plot(path[:, 0], path[:, 1], color=st.color, marker=st.marker, markersize=3,
-                markerfacecolor=st.color, markeredgecolor="white", markeredgewidth=0.4,
-                linewidth=0.9, label=label, zorder=2)
+        ax.plot(
+            path[:, 0],
+            path[:, 1],
+            color=st.color,
+            linewidth=1.2,
+            marker=st.marker,
+            markevery=_path_markers(path, xlim, ylim),
+            markersize=3.5,
+            markerfacecolor=st.color,
+            markeredgecolor="white",
+            markeredgewidth=0.4,
+            label=label,
+            zorder=2,
+        )
         ax.plot(path[0, 0], path[0, 1], marker="s", markersize=6, markerfacecolor="white",
                 markeredgecolor="black", markeredgewidth=0.8, linestyle="none", zorder=3)
         if _is_failure(result):
@@ -447,6 +481,7 @@ def convergence_panels(
     sharey: bool = True,
     floor: float | None = None,
     palette: Palette | None = None,
+    title: str | None = None,
 ) -> tuple[Figure, list[Axes]]:
     """Lay out several convergence panels side by side with one shared legend.
 
@@ -466,6 +501,11 @@ def convergence_panels(
         Share the y-axis between panels (only when they plot the same ``y``).
     floor, palette
         Passed to :func:`convergence`.
+    title
+        Figure title, drawn centered above the shared legend in the
+        ``figure.titlesize`` font. Use this rather than ``fig.suptitle``: the
+        layout engine places a suptitle and the outside legend independently, so
+        they overlap.
 
     Returns
     -------
@@ -492,7 +532,16 @@ def convergence_panels(
     if any(_is_failure(r) for r in results):
         handles.append(Line2D([], [], color="0.3", **_FAIL_MARKER))
         labels.append("failed")
-    fig.legend(handles, labels, loc="outside upper center", ncol=min(len(labels), 5))
+    # The title is the legend's own heading: one artist, so constrained layout
+    # reserves room for both and they cannot overlap.
+    fig.legend(
+        handles,
+        labels,
+        loc="outside upper center",
+        ncol=max(1, min(len(labels), 5)),
+        title=title,
+        title_fontproperties={"size": plt.rcParams["figure.titlesize"]},
+    )
     return fig, axes
 
 
