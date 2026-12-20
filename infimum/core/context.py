@@ -14,6 +14,7 @@ import math
 import numbers
 import time
 from dataclasses import dataclass
+from typing import Callable
 
 import numpy as np
 
@@ -22,7 +23,11 @@ from infimum.core.oracle import Budget, Oracle
 from infimum.core.problem import Problem
 from infimum.core.result import STANDARD_COLUMNS, Result, Status
 
-__all__ = ["AUTO_COLUMNS", "Context", "Tolerances"]
+__all__ = ["AUTO_COLUMNS", "Context", "RowCallback", "Tolerances"]
+
+#: Optional per-row callback (D9): receives a copy of every trace row the
+#: root context logs, as ``{column: value}`` (``x`` included when stored).
+RowCallback = Callable[[dict[str, object]], None]
 
 #: Columns :meth:`Context.log` fills itself; methods must not pass them.
 AUTO_COLUMNS = ("cost_total", "n_value", "n_grad", "n_hess", "time")
@@ -69,6 +74,7 @@ class _Run:
         tolerances: Tolerances,
         method: str,
         store_x: bool,
+        on_row: RowCallback | None = None,
     ) -> None:
         self.problem = problem
         self.oracle = oracle
@@ -76,6 +82,7 @@ class _Run:
         self.tolerances = tolerances
         self.method = method
         self.store_x = store_x
+        self.on_row = on_row
         self.start = time.perf_counter()
 
 
@@ -117,6 +124,7 @@ class Context:
         seed: int = 0,
         method: str = "",
         store_x: bool | None = None,
+        on_row: RowCallback | None = None,
     ) -> Context:
         """Create the root context of a run, with a fresh ledger and oracle.
 
@@ -127,7 +135,13 @@ class Context:
             seed: Seed of :attr:`rng`.
             method: Display name of the method, copied into the Result.
             store_x: Store iterates in the trace. Default: ``n ≤ 10``.
+            on_row: Optional callback for live runs (D9), called with a copy
+                of each row the root context logs, right after it is
+                recorded. Rows of child contexts are not passed. Exceptions
+                it raises propagate to the caller.
         """
+        if on_row is not None and not callable(on_row):
+            raise TypeError(f"on_row must be callable, got {type(on_row).__name__}")
         ledger = ops.Ledger("root")
         oracle = Oracle(problem, ledger, budget)
         if store_x is None:
@@ -139,6 +153,7 @@ class Context:
             Tolerances() if tolerances is None else tolerances,
             method,
             bool(store_x),
+            on_row,
         )
         return cls(run, "root", ledger, np.random.SeedSequence(seed))
 
@@ -221,6 +236,9 @@ class Context:
         for key in row:
             self._columns.setdefault(key, None)
         self._rows.append(row)
+        on_row = self._run.on_row
+        if on_row is not None and self.ledger is self._run.ledger:
+            on_row({key: v.copy() if key == "x" else v for key, v in row.items()})
 
     # -- stopping ----------------------------------------------------------------
 

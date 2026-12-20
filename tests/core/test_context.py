@@ -169,3 +169,68 @@ def test_finish_builds_result_from_rows():
         ctx.finish(x=np.zeros(3), f=1.0, status="converged")
     with pytest.raises(ValueError):
         ctx.finish(x=np.zeros(2), f=1.0, status=Status.MAX_ITER)
+
+
+# -- per-row callback (D9) --------------------------------------------------------
+
+
+def run_fixed_step(**kwargs):
+    from .toys import FixedStep
+
+    ctx = make(**kwargs)
+    with ctx:
+        result = FixedStep().run(ctx.oracle, ctx._run.problem.x0.copy(), ctx)
+    return ctx, result
+
+
+def test_on_row_receives_every_root_row_in_order():
+    rows = []
+    _, result = run_fixed_step(on_row=rows.append, tolerances=Tolerances(gtol=1e-8))
+    trace = result.trace
+    assert len(rows) == len(trace["k"]) > 2
+    for i, row in enumerate(rows):
+        for name, value in row.items():
+            if name == "x":
+                np.testing.assert_array_equal(value, trace["x"][i])
+            else:
+                assert value == trace[name][i], name
+    assert set(rows[-1]) == set(trace)
+
+
+def test_on_row_gets_copies_that_cannot_change_the_trace():
+    def vandal(row):
+        row["f"] = -1.0
+        row["x"][:] = 99.0
+
+    ctx = make(on_row=vandal)
+    ctx.log(k=0, f=1.0, x=np.ones(3))
+    t = ctx.trace()
+    assert t["f"][0] == 1.0 and np.all(t["x"][0] == 1.0)
+
+
+def test_on_row_skips_child_contexts_and_propagates_errors():
+    rows = []
+    ctx = make(on_row=rows.append)
+    ctx.child("inner").log(k=0, f=3.0)
+    ctx.log(k=0, f=1.0)
+    assert [row["f"] for row in rows] == [1.0]
+
+    def boom(row):
+        raise RuntimeError("callback failed")
+
+    with pytest.raises(RuntimeError):
+        make(on_row=boom).log(k=0, f=1.0)
+    with pytest.raises(TypeError):
+        make(on_row=42)
+
+
+def test_runs_without_on_row_are_unchanged():
+    tol = Tolerances(gtol=1e-8)
+    _, plain = run_fixed_step(tolerances=tol)
+    _, watched = run_fixed_step(tolerances=tol, on_row=lambda row: None)
+    assert plain.status is watched.status
+    np.testing.assert_array_equal(plain.x, watched.x)
+    assert list(plain.trace) == list(watched.trace)
+    for name in plain.trace:
+        if name != "time":
+            np.testing.assert_array_equal(plain.trace[name], watched.trace[name])
