@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+import scipy.linalg
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -171,7 +172,6 @@ def test_solve_matches_numpy(data, n, r, vector_rhs):
 
 @given(st.data(), dims)
 def test_lu_backward_error_and_structure(data, n):
-    # numpy has no LU to compare against, so check the factors directly.
     # Higham (2002), Thm. 9.3: L U = A[perm] + dA with |dA| <= gamma_n |L| |U|;
     # forming L @ U in floating point adds at most another gamma_n |L| |U|.
     a = data.draw(matrices(n, n))
@@ -190,6 +190,17 @@ def test_lu_backward_error_and_structure(data, n):
     bound = 2 * gamma(n) * (np.abs(lower) @ np.abs(upper)) + underflow
     assert np.all(np.abs(a[perm] - lower @ upper) <= bound)
     np.testing.assert_array_equal(a, a0)
+
+
+@given(st.data(), dims)
+def test_lu_matches_scipy(data, n):
+    a = data.draw(matrices(n, n))
+    perm, lower, upper = ops.lu(a)
+    p, lower_ref, upper_ref = scipy.linalg.lu(a, p_indices=True)
+    np.testing.assert_array_equal(lower, lower_ref)
+    np.testing.assert_array_equal(upper, upper_ref)
+    # scipy's p satisfies A == L[p] @ U; ops' perm is its inverse.
+    np.testing.assert_array_equal(perm[p], np.arange(n))
 
 
 def test_lu_of_singular_matrix_leaves_zero_pivot():
@@ -222,6 +233,20 @@ def test_solve_triangular_backward_error(data, n, r, lower, vector_rhs):
     assert np.all(np.abs(b - t @ x) <= bound)
     np.testing.assert_array_equal(t, t0)
     np.testing.assert_array_equal(b, b0)
+
+
+@given(st.data(), dims, st.integers(0, 3), st.booleans(), st.booleans(), st.booleans())
+def test_solve_triangular_matches_scipy(data, n, r, lower, unit, vector_rhs):
+    t = triangular(data.draw(matrices(n, n)), lower)
+    b = data.draw(matrices(n, 1 if vector_rhs else r))
+    if vector_rhs:
+        b = b[:, 0]
+    x = ops.solve_triangular(t, b, lower=lower, unit_diagonal=unit)
+    if n:  # scipy 1.13 (Python 3.9) rejects empty input
+        ref = scipy.linalg.solve_triangular(t, b, lower=lower, unit_diagonal=unit)
+        np.testing.assert_array_equal(x, ref)
+    else:
+        assert x.shape == b.shape
 
 
 @given(st.data(), dims, st.booleans())
