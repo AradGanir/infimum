@@ -10,6 +10,7 @@ def test_status_names_match_the_contract():
         "BUDGET_EXHAUSTED",
         "LINESEARCH_FAILED",
         "NON_FINITE",
+        "STEP_TOLERANCE",
     ]
 
 
