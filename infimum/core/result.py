@@ -33,9 +33,9 @@ class Status(Enum):
         BUDGET_EXHAUSTED: The cost or oracle-call budget ran out.
         LINESEARCH_FAILED: The line search found no acceptable step.
         NON_FINITE: An iterate, value or gradient was not finite.
-        STEP_TOLERANCE: The method's own termination test fired (step,
-            simplex or other size below the method's tolerance) before the
-            benchmark's convergence test passed. Not a convergence claim:
+        STEP_TOLERANCE: The method's own stopping test fired (simplex or
+            step size below the method's tolerance) before the benchmark's
+            convergence test passed. It does not mean the method converged:
             the final point may be non-stationary (e.g. Nelder–Mead on
             McKinnon's function).
     """
