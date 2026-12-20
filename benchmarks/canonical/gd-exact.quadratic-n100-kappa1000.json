@@ -1,0 +1,29 @@
+{
+  "entry": "gd-exact.quadratic-n100-kappa1000",
+  "method": "GD (exact)",
+  "method_config": {
+    "type": "GradientDescent",
+    "step": {
+      "type": "ExactQuadratic"
+    }
+  },
+  "problem": "quadratic/n100-kappa1000-seed0",
+  "x0": "standard",
+  "protocol": {
+    "gtol": 1e-06,
+    "max_iter": 50000,
+    "max_calls": 200000,
+    "seed": 0
+  },
+  "status": "CONVERGED",
+  "n_iter": 7179,
+  "f_star": -6818.15,
+  "f0": 0.0,
+  "grad_norm0": 2819.2,
+  "f_gap": 9.09495e-13,
+  "grad_norm": 9.97738e-07,
+  "cost_total": 219704880,
+  "n_value": 7180,
+  "n_grad": 7180,
+  "n_hess": 7179
+}

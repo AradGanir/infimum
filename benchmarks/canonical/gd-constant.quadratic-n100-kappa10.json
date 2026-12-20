@@ -1,0 +1,30 @@
+{
+  "entry": "gd-constant.quadratic-n100-kappa10",
+  "method": "GD (constant α=0.1)",
+  "method_config": {
+    "type": "GradientDescent",
+    "step": {
+      "type": "Constant",
+      "alpha": 0.1
+    }
+  },
+  "problem": "quadratic/n100-kappa10-seed0",
+  "x0": "standard",
+  "protocol": {
+    "gtol": 1e-06,
+    "max_iter": 50000,
+    "max_calls": 200000,
+    "seed": 0
+  },
+  "status": "CONVERGED",
+  "n_iter": 137,
+  "f_star": -177.685,
+  "f0": 0.0,
+  "grad_norm0": 44.3617,
+  "f_gap": 3.69482e-13,
+  "grad_norm": 9.73911e-07,
+  "cost_total": 2815238,
+  "n_value": 138,
+  "n_grad": 138,
+  "n_hess": 0
+}

@@ -1,0 +1,69 @@
+# Canonical results manifest (D10).
+#
+# Every registered method and every registered problem family must appear in
+# at least one entry (tests/bench/test_canonical.py enforces this). After
+# changing this file, regenerate the record and the catalog:
+#
+#     uv run python -m infimum.bench.canonical record
+#     uv run python -m infimum.bench.canonical catalog
+#
+# and explain every changed file under benchmarks/canonical/ in the PR.
+#
+# Entry keys:
+#   name      unique, [a-z0-9][a-z0-9_.-]*; the record file is canonical/<name>.json
+#   method    method config dict (infimum.methods.config_to_dict format);
+#             omitted fields take their defaults
+#   problem   registered problem id (infimum.problems.get_problem)
+#   x0        "standard" (default) or an explicit list
+#   protocol  name of a [protocols.<name>] table (default "default")
+
+# How closely a rerun must match the record. See infimum/bench/canonical.py
+# for the rules and the PR that introduced them for the reasoning.
+[tolerances]
+count_rtol = 0.05            # iterations, oracle calls, cost: 5 % ...
+count_slack_iterations = 3   # ... or 3 iterations' worth, whichever is larger
+start_rtol = 1e-5            # f*, f(x0), |grad f(x0)|: no iteration involved
+log10_atol = 0.5             # final f - f* and |grad f|: half a decade ...
+floor_ulps = 1000            # ... above a floor of 1000 roundoff units
+
+# The current Tolerances-based protocol (absolute gtol). Switches to the D11
+# stopping tests when they land.
+[protocols.default]
+gtol = 1e-6
+max_iter = 50000
+max_calls = 200000
+seed = 0
+
+# -- gradient descent ---------------------------------------------------------
+
+[[entries]]
+name = "gd-armijo.rosenbrock"
+method = { type = "GradientDescent", step = { type = "Armijo" } }
+problem = "mgh/rosenbrock"
+
+[[entries]]
+name = "gd-constant.rosenbrock"
+# 1e-3 is below 2/λmax of the Hessian along the path from x0.
+method = { type = "GradientDescent", step = { type = "Constant", alpha = 1e-3 } }
+problem = "mgh/rosenbrock"
+
+[[entries]]
+name = "gd-armijo.quadratic-n100-kappa10"
+method = { type = "GradientDescent", step = { type = "Armijo" } }
+problem = "quadratic/n100-kappa10-seed0"
+
+[[entries]]
+name = "gd-constant.quadratic-n100-kappa10"
+# 1/L with L = kappa = λmax by construction.
+method = { type = "GradientDescent", step = { type = "Constant", alpha = 0.1 } }
+problem = "quadratic/n100-kappa10-seed0"
+
+[[entries]]
+name = "gd-exact.quadratic-n100-kappa10"
+method = { type = "GradientDescent", step = { type = "ExactQuadratic" } }
+problem = "quadratic/n100-kappa10-seed0"
+
+[[entries]]
+name = "gd-exact.quadratic-n100-kappa1000"
+method = { type = "GradientDescent", step = { type = "ExactQuadratic" } }
+problem = "quadratic/n100-kappa1000-seed0"
