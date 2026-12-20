@@ -23,8 +23,14 @@ def _relative_luminance(color):
 def test_palette_is_okabe_ito():
     assert len(set(PALETTE)) == 8
     assert {c.upper() for c in PALETTE} == {
-        "#E69F00", "#56B4E9", "#009E73", "#F0E442",
-        "#0072B2", "#D55E00", "#CC79A7", "#000000",
+        "#E69F00",
+        "#56B4E9",
+        "#009E73",
+        "#F0E442",
+        "#0072B2",
+        "#D55E00",
+        "#CC79A7",
+        "#000000",
     }
 
 
@@ -52,7 +58,10 @@ def test_style_stable_across_processes():
     outputs = set()
     for seed in ("0", "1", "12345"):
         out = subprocess.run(
-            [sys.executable, "-c", code], capture_output=True, text=True, check=True,
+            [sys.executable, "-c", code],
+            capture_output=True,
+            text=True,
+            check=True,
             env={**os.environ, "PYTHONHASHSEED": seed, "MPLBACKEND": "Agg"},
         ).stdout
         outputs.add(out)

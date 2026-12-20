@@ -117,8 +117,10 @@ STYLE: dict[str, Any] = {
     "legend.handlelength": 2.0,
     "legend.borderaxespad": 0.4,
     # Figure and saving
-    "figure.figsize": (_DEFAULT_TEXTWIDTH_PT / POINTS_PER_INCH,
-                       GOLDEN * _DEFAULT_TEXTWIDTH_PT / POINTS_PER_INCH),
+    "figure.figsize": (
+        _DEFAULT_TEXTWIDTH_PT / POINTS_PER_INCH,
+        GOLDEN * _DEFAULT_TEXTWIDTH_PT / POINTS_PER_INCH,
+    ),
     "figure.dpi": 100,
     "figure.constrained_layout.use": True,
     "savefig.dpi": 300,
@@ -199,8 +201,7 @@ def figsize(
         with :func:`set_textwidth`.
     """
     tw = _textwidth_pt if textwidth is None else float(textwidth)
-    for name, value in (("width_fraction", width_fraction), ("aspect", aspect),
-                        ("textwidth", tw)):
+    for name, value in (("width_fraction", width_fraction), ("aspect", aspect), ("textwidth", tw)):
         if not (math.isfinite(value) and value > 0):
             raise ValueError(f"{name} must be a positive finite number, got {value!r}")
     width = width_fraction * tw / POINTS_PER_INCH

@@ -2,7 +2,8 @@ import numpy as np
 
 
 def _steps(x, h):
-    return h*np.maximum(1.0, np.abs(x))
+    return h * np.maximum(1.0, np.abs(x))
+
 
 def grad_forward(f, x, h=1e-8):
     x = np.asarray(x, dtype=np.float64)
@@ -12,8 +13,9 @@ def grad_forward(f, x, h=1e-8):
     for i in range(x.size):
         xp = x.copy()
         xp[i] += steps[i]
-        g[i] = (f(xp)-f0) / steps[i]
+        g[i] = (f(xp) - f0) / steps[i]
     return g
+
 
 def grad_backward(f, x, h=1e-8):
     x = np.asarray(x, dtype=np.float64)
@@ -26,6 +28,7 @@ def grad_backward(f, x, h=1e-8):
         g[i] = (f0 - f(xm)) / steps[i]
     return g
 
+
 def grad_central(f, x, h=1e-6):
     x = np.asarray(x, dtype=np.float64)
     steps = _steps(x, h)
@@ -34,8 +37,9 @@ def grad_central(f, x, h=1e-6):
         xp, xm = x.copy(), x.copy()
         xp[i] += steps[i]
         xm[i] -= steps[i]
-        g[i] = (f(xp) - f(xm)) / (2*steps[i])
+        g[i] = (f(xp) - f(xm)) / (2 * steps[i])
     return g
+
 
 def hess_from_f(f, x, h=1e-4):
     x = np.asarray(x, dtype=np.float64)
@@ -69,4 +73,3 @@ def hess_from_grad(grad, x, h=1e-6):
         xm[j] -= steps[j]
         H[:, j] = (grad(xp) - grad(xm)) / (2 * steps[j])
     return (H + H.T) / 2
-

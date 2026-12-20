@@ -66,8 +66,14 @@ Y_LABELS: dict[str, str] = {
 # BUDGET_EXHAUSTED are not failures of the method: the curve simply ends there.
 FAILURE_STATUSES = frozenset({"LINESEARCH_FAILED", "NON_FINITE"})
 
-_FAIL_MARKER = dict(marker="X", markersize=7, markeredgecolor="white", markeredgewidth=0.6,
-                    linestyle="none", zorder=4)
+_FAIL_MARKER = dict(
+    marker="X",
+    markersize=7,
+    markeredgecolor="white",
+    markeredgewidth=0.6,
+    linestyle="none",
+    zorder=4,
+)
 
 _EPS = np.finfo(np.float64).eps
 
@@ -149,9 +155,7 @@ def _gap_values(result: ResultLike, floor: float | None) -> tuple[np.ndarray, fl
     return gap, floor, clipped
 
 
-def _grad_norm_values(
-    result: ResultLike, floor: float | None
-) -> tuple[np.ndarray, float, bool]:
+def _grad_norm_values(result: ResultLike, floor: float | None) -> tuple[np.ndarray, float, bool]:
     """Return ``grad_norm`` with exact zeros raised to the floor (see ``convergence``)."""
     g = _column(result, "grad_norm")
     if np.any(g[np.isfinite(g)] < 0):
@@ -268,8 +272,16 @@ def convergence(
         st = palette.style(result.method)
         label = result.method if result.method not in seen else "_nolegend_"
         seen.add(result.method)
-        ax.plot(xs, ys, color=st.color, marker=st.marker, markevery=0.1,
-                markerfacecolor=st.color, markeredgecolor="white", label=label)
+        ax.plot(
+            xs,
+            ys,
+            color=st.color,
+            marker=st.marker,
+            markevery=0.1,
+            markerfacecolor=st.color,
+            markeredgecolor="white",
+            label=label,
+        )
         if _is_failure(result) and xs.size:
             any_failure = True
             ax.plot(xs[-1:], ys[-1:], color=st.color, **_FAIL_MARKER)
@@ -286,8 +298,16 @@ def convergence(
             note = r"values below $\epsilon\,\max(1, \|\nabla f(x_0)\|)$ clipped"
         else:
             note = rf"values below ${_latex_number(floor)}$ clipped"
-        ax.text(0.99, 0.99, note, transform=ax.transAxes, ha="right", va="top",
-                fontsize="x-small", color="0.4")
+        ax.text(
+            0.99,
+            0.99,
+            note,
+            transform=ax.transAxes,
+            ha="right",
+            va="top",
+            fontsize="x-small",
+            color="0.4",
+        )
     if legend:
         handles, labels = ax.get_legend_handles_labels()
         if any_failure:
@@ -369,12 +389,14 @@ def contour_path(
     if vectorized:
         Z = np.asarray(problem_fn(np.stack([X, Y])), dtype=np.float64)
         if Z.shape != X.shape:
-            raise ValueError(
-                f"vectorized problem_fn returned shape {Z.shape}, expected {X.shape}"
-            )
+            raise ValueError(f"vectorized problem_fn returned shape {Z.shape}, expected {X.shape}")
     else:
-        Z = np.array([[float(problem_fn(np.array([a, b]))) for a, b in zip(row_x, row_y)]
-                      for row_x, row_y in zip(X, Y)])
+        Z = np.array(
+            [
+                [float(problem_fn(np.array([a, b]))) for a, b in zip(row_x, row_y)]
+                for row_x, row_y in zip(X, Y)
+            ]
+        )
     if not np.all(np.isfinite(Z)):
         raise ValueError("problem_fn is not finite on the whole grid; narrow xlim/ylim")
 
@@ -428,15 +450,32 @@ def contour_path(
             label=label,
             zorder=2,
         )
-        ax.plot(path[0, 0], path[0, 1], marker="s", markersize=6, markerfacecolor="white",
-                markeredgecolor="black", markeredgewidth=0.8, linestyle="none", zorder=3)
+        ax.plot(
+            path[0, 0],
+            path[0, 1],
+            marker="s",
+            markersize=6,
+            markerfacecolor="white",
+            markeredgecolor="black",
+            markeredgewidth=0.8,
+            linestyle="none",
+            zorder=3,
+        )
         if _is_failure(result):
             any_failure = True
             ax.plot(path[-1:, 0], path[-1:, 1], color=st.color, **_FAIL_MARKER)
         else:
-            ax.plot(path[-1, 0], path[-1, 1], marker="o", markersize=6,
-                    markerfacecolor=st.color, markeredgecolor="black", markeredgewidth=0.8,
-                    linestyle="none", zorder=3)
+            ax.plot(
+                path[-1, 0],
+                path[-1, 1],
+                marker="o",
+                markersize=6,
+                markerfacecolor=st.color,
+                markeredgecolor="black",
+                markeredgewidth=0.8,
+                linestyle="none",
+                zorder=3,
+            )
 
     x_stars = []
     for r in results:
@@ -448,8 +487,17 @@ def contour_path(
         if not any(np.array_equal(xs, other) for other in x_stars):
             x_stars.append(xs)
     for xs in x_stars:
-        ax.plot(xs[0], xs[1], marker="*", markersize=9, color="black",
-                markeredgecolor="white", markeredgewidth=0.4, linestyle="none", zorder=5)
+        ax.plot(
+            xs[0],
+            xs[1],
+            marker="*",
+            markersize=9,
+            color="black",
+            markeredgecolor="white",
+            markeredgewidth=0.4,
+            linestyle="none",
+            zorder=5,
+        )
 
     ax.set_xlim(*xlim)
     ax.set_ylim(*ylim)
@@ -458,12 +506,22 @@ def contour_path(
     ax.grid(False)
     if legend:
         handles, labels = ax.get_legend_handles_labels()
-        handles.append(Line2D([], [], marker="s", markersize=6, markerfacecolor="white",
-                              markeredgecolor="black", linestyle="none"))
+        handles.append(
+            Line2D(
+                [],
+                [],
+                marker="s",
+                markersize=6,
+                markerfacecolor="white",
+                markeredgecolor="black",
+                linestyle="none",
+            )
+        )
         labels.append("start")
         if x_stars:
-            handles.append(Line2D([], [], marker="*", markersize=9, color="black",
-                                  linestyle="none"))
+            handles.append(
+                Line2D([], [], marker="*", markersize=9, color="black", linestyle="none")
+            )
             labels.append(r"$x^\star$")
         if any_failure:
             handles.append(Line2D([], [], color="0.3", **_FAIL_MARKER))
@@ -518,8 +576,14 @@ def convergence_panels(
     if aspect is None:
         aspect = GOLDEN / n * 1.15  # a little taller than golden per panel, for labels
     share = sharey and len({y for _, y in panels}) == 1
-    fig, axes = plt.subplots(1, n, figsize=figsize(width_fraction, aspect), sharey=share,
-                             squeeze=False, layout="constrained")
+    fig, axes = plt.subplots(
+        1,
+        n,
+        figsize=figsize(width_fraction, aspect),
+        sharey=share,
+        squeeze=False,
+        layout="constrained",
+    )
     axes = list(axes[0])
     for ax, (x, y) in zip(axes, panels):
         convergence(results, y=y, x=x, ax=ax, floor=floor, palette=palette, legend=False)
