@@ -6,10 +6,14 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from infimum import ops
-from infimum.core import Budget, Capability, Oracle, Problem, Status, Tolerances, run
+from infimum.core import Budget, Capability, Oracle, Problem, Status, StoppingTest, Tolerances, run
 from infimum.methods import GradientDescent
 from infimum.methods.components.stepsize import StrongWolfe
 from infimum.problems import ConvexQuadratic, Rosenbrock
+
+# Tests that check the absolute gradient tolerance turn the benchmark's
+# relative test (D11) off, so only gtol decides convergence.
+GTOL_ONLY = StoppingTest("none")
 
 
 class Func1D(Problem):
@@ -314,6 +318,7 @@ def test_gradient_descent_converges_on_rosenbrock():
         p,
         budget=Budget(max_calls=100_000),
         tolerances=Tolerances(gtol=1e-4, max_iter=100_000),
+        stopping=GTOL_ONLY,
     )
     assert r.status is Status.CONVERGED
     assert r.method == "GD (strong Wolfe)"

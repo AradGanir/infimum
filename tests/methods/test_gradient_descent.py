@@ -114,7 +114,12 @@ def test_converges_on_a_well_conditioned_quadratic(step):
 def test_exact_line_search_contracts_at_the_theoretical_rate(kappa):
     # [nocedal2006] Thm 3.3: f_{k+1} − f* ≤ ((κ−1)/(κ+1))² (f_k − f*).
     q = ConvexQuadratic(30, kappa, seed=1)
-    r = run(GradientDescent(ExactQuadratic()), q, tolerances=Tolerances(gtol=1e-9, max_iter=10_000))
+    r = run(
+        GradientDescent(ExactQuadratic()),
+        q,
+        tolerances=Tolerances(gtol=1e-9, max_iter=10_000),
+        stopping=GTOL_ONLY,
+    )
     assert r.status is Status.CONVERGED
     gap = r.trace["f"] - q.f_star
     rate = ((kappa - 1) / (kappa + 1)) ** 2
@@ -144,6 +149,7 @@ def test_armijo_decreases_f_sufficiently_and_contracts_at_its_rate(c1, kappa):
         GradientDescent(rule),
         q,
         tolerances=Tolerances(gtol=reachable_gtol(q), max_iter=max_iter),
+        stopping=GTOL_ONLY,
     )
     assert r.status is Status.CONVERGED
     t = r.trace
@@ -173,7 +179,7 @@ def test_rosenbrock_reaches_tolerance_with_armijo_within_budget():
 
 def test_trace_has_the_contract_columns():
     q = ConvexQuadratic(4, 5.0)
-    r = run(GradientDescent(Constant(0.1)), q, tolerances=Tolerances(gtol=1e-6))
+    r = run(GradientDescent(Constant(0.1)), q, tolerances=Tolerances(gtol=1e-6), stopping=GTOL_ONLY)
     t = r.trace
     assert tuple(t)[: len(STANDARD_COLUMNS)] == STANDARD_COLUMNS
     assert set(t) == set(STANDARD_COLUMNS) | {"backtracks", "x"}
@@ -187,14 +193,19 @@ def test_trace_has_the_contract_columns():
 
 
 def test_x_is_not_stored_for_large_n():
-    r = run(GradientDescent(Constant(0.1)), ConvexQuadratic(11, 5.0), tolerances=Tolerances(1e-4))
+    r = run(
+        GradientDescent(Constant(0.1)),
+        ConvexQuadratic(11, 5.0),
+        tolerances=Tolerances(1e-4),
+        stopping=GTOL_ONLY,
+    )
     assert "x" not in r.trace
 
 
 def test_cost_accounting_for_constant_step():
     n = 4
     q = ConvexQuadratic(n, 5.0)
-    r = run(GradientDescent(Constant(0.1)), q, tolerances=Tolerances(gtol=1e-6))
+    r = run(GradientDescent(Constant(0.1)), q, tolerances=Tolerances(gtol=1e-6), stopping=GTOL_ONLY)
     value, grad = n * n + 2 * n + 1, n * n
     initial = value + grad + n  # f, ∇f, ‖∇f‖
     per_iteration = n + value + grad + n + 1  # axpy, f, ∇f, ‖∇f‖, mul for α‖d‖
@@ -219,7 +230,7 @@ def test_scalar_operations_are_counted_exactly(step, scalar_ops):
     from infimum.core import Context
 
     q = ConvexQuadratic(6, 50.0, seed=3)
-    ctx = Context.create(q, tolerances=Tolerances(gtol=1e-8, max_iter=40))
+    ctx = Context.create(q, tolerances=Tolerances(gtol=1e-8, max_iter=40), stopping=GTOL_ONLY)
     with ctx:
         r = GradientDescent(step).run(ctx.oracle, q.x0.copy(), ctx)
     backtracks = np.nan_to_num(r.trace["backtracks"][1:]).astype(int)
