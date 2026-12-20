@@ -9,10 +9,12 @@ from __future__ import annotations
 import numpy as np
 
 from infimum.core import Capability, Problem
+from infimum.problems._registry import register_problem
 
 __all__ = ["Rosenbrock"]
 
 
+@register_problem("mgh/rosenbrock")
 class Rosenbrock(Problem):
     """``f(x) = 100 (x₂ − x₁²)² + (1 − x₁)²``.
 

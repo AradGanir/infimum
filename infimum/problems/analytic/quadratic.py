@@ -7,10 +7,12 @@ import math
 import numpy as np
 
 from infimum.core import Capability, Problem
+from infimum.problems._registry import register_problem
 
 __all__ = ["ConvexQuadratic"]
 
 
+@register_problem("quadratic")
 class ConvexQuadratic(Problem):
     """``f(x) = ½ xᵀAx − bᵀx`` with ``A`` SPD and ``cond₂(A) = kappa``.
 
@@ -33,6 +35,7 @@ class ConvexQuadratic(Problem):
         seed: Seed of the generator.
 
     Attributes:
+        kappa, seed: The constructor arguments (``n`` is the base attribute).
         A, b: The data, read-only.
         eigenvalues: ``λ`` in increasing order.
     """
@@ -56,6 +59,7 @@ class ConvexQuadratic(Problem):
         b.flags.writeable = False
         lam.flags.writeable = False
         self.A, self.b, self.eigenvalues = a, b, lam
+        self.kappa, self.seed = float(kappa), int(seed)
         super().__init__(
             id=f"quadratic/n{n}-kappa{kappa:g}-seed{seed}",
             n=int(n),
